@@ -229,3 +229,17 @@ describe("formato 17: yapeo de Yape a Yape (texto real, anonimizado)", () => {
     });
   });
 });
+
+describe("formato 7 con la plantilla nueva de Yape (nov 2026): 'Monto pagado'", () => {
+  it("recarga del Metropolitano", () => {
+    const { parser, result } = parseEmail({
+      subject: "Tu yapeo de servicio ha sido confirmado",
+      body: "Monto pagado\nS/ 2.30\nYapero(a) USUARIO DE PRUEBA\nNúmero de celular *** *** 000\nFecha y hora 19 Nov, 2026 - 07:42 am\nNº de operación Yape 06829191\nDetalle del servicio\nEmpresa Metropolitano y Corredores\nServicio Recarga de Tarjetas",
+    });
+    expect(parser).toBe("yape_servicio");
+    expect(result).toMatchObject({
+      kind: "transactions",
+      txs: [{ type: "gasto", amount: 2.3, account: { kind: "yape" }, merchant: "Metropolitano y Corredores", externalOpId: "06829191", occurredAt: new Date("2026-11-19T07:42:00-05:00") }],
+    });
+  });
+});

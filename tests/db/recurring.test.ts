@@ -19,7 +19,7 @@ async function cleanup() {
 afterAll(cleanup);
 
 describe("sueldo automático (SPEC 9.5)", () => {
-  it("el 5 nov registra los 6 días de octubre en la cuenta sueldo, una sola vez", async () => {
+  it("el 5 nov registra el adelanto (50% del bruto) en la cuenta sueldo, una sola vez", async () => {
     await cleanup();
     expect(await registerSalaryPayments(db, "2026-11-05", 0)).toEqual({ registered: 1 });
     expect(await registerSalaryPayments(db, "2026-11-05", 0)).toEqual({ registered: 0 });
@@ -28,18 +28,29 @@ describe("sueldo automático (SPEC 9.5)", () => {
       .select("amount_pen, type, source, status, account:accounts!transactions_account_id_fkey(name), category:categories(name)")
       .eq("source", "recurrente")
       .single();
-    expect(tx).toMatchObject({ amount_pen: 832.88, type: "ingreso", status: "confirmado" });
+    expect(tx).toMatchObject({ amount_pen: 2392.5, type: "ingreso", status: "confirmado" });
     expect((tx!.account as { name: string }).name).toBe("Cuenta corriente soles");
     expect((tx!.category as { name: string }).name).toBe("Sueldo");
   });
 
-  it("si el cron se salta días, los recupera (20 nov visto el 22)", async () => {
+  it("si el cron se salta días, los recupera (20 nov visto el 22): el resto con AFP 11.37%", async () => {
     expect(await registerSalaryPayments(db, "2026-11-22", 7)).toEqual({ registered: 1 });
     const { data } = await db.from("income_events").select("expected_date, expected_amount").eq("kind", "sueldo").order("expected_date");
     expect(data).toEqual([
-      { expected_date: "2026-11-05", expected_amount: 832.88 },
-      { expected_date: "2026-11-20", expected_amount: 2392.5 },
+      { expected_date: "2026-11-05", expected_amount: 2392.5 },
+      { expected_date: "2026-11-20", expected_amount: 1848.45 },
     ]);
+  });
+
+  it("con los montos reales de noviembre, diciembre usa la misma diferencia (+2.13 / −2.13)", async () => {
+    const { data: events } = await db.from("income_events").select("expected_date, actual_transaction_id").eq("kind", "sueldo");
+    for (const e of events ?? []) {
+      const real = e.expected_date === "2026-11-05" ? 2394.63 : 1846.32;
+      await db.from("transactions").update({ amount: real, amount_pen: real }).eq("id", e.actual_transaction_id!);
+    }
+    expect(await registerSalaryPayments(db, "2026-12-05", 0)).toEqual({ registered: 1 });
+    const { data } = await db.from("income_events").select("expected_amount").eq("expected_date", "2026-12-05").single();
+    expect(data?.expected_amount).toBe(2394.63);
   });
 });
 

@@ -75,6 +75,13 @@ export default async function CardPage() {
               </p>
             )}
             <p>≈ {formatPEN(c.totalPen)} al tipo de cambio {c.fx.toFixed(3)}.</p>
+            {c.minimum && (
+              <p>
+                Pago mínimo: {formatPEN(c.minimum.pen)}
+                {c.minimum.usd > 0 && <> + {formatMoney(c.minimum.usd, "USD")}</>}.{" "}
+                <span className="text-foreground">Paga el total:</span> lo que quede sin pagar cobra intereses altos.
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -104,8 +111,13 @@ export default async function CardPage() {
             <SettingsForm action={saveCardStatement} submitLabel="Guardar monto real">
               <div className="grid grid-cols-3 gap-3">
                 <Field label="Vence" name="due" type="date" defaultValue={c.due} />
-                <Field label="S/" name="pen" inputMode="decimal" defaultValue={c.estimate.fromStatement ? String(c.estimate.pen) : ""} />
-                <Field label="US$" name="usd" inputMode="decimal" defaultValue={c.estimate.fromStatement ? String(c.estimate.usd) : ""} />
+                <Field label="Total S/" name="pen" inputMode="decimal" defaultValue={c.estimate.fromStatement ? String(c.estimate.pen) : ""} />
+                <Field label="Total US$" name="usd" inputMode="decimal" defaultValue={c.estimate.fromStatement ? String(c.estimate.usd) : ""} />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <span />
+                <Field label="Mínimo S/" name="min_pen" inputMode="decimal" defaultValue={c.minimum ? String(c.minimum.pen) : ""} />
+                <Field label="Mínimo US$" name="min_usd" inputMode="decimal" defaultValue={c.minimum ? String(c.minimum.usd) : ""} />
               </div>
             </SettingsForm>
           </CardContent>

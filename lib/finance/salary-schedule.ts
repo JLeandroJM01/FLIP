@@ -1,8 +1,11 @@
-// Pagos del sueldo por día (SPEC 9 y 9.5). Con pay_schedule [{día 20, 50%}, {día 5, 50%, mes siguiente}]:
-//   - el 20 es el adelanto del mes: share × bruto, sin descuentos;
-//   - el 5 es el resto del mes anterior: lo ganado − adelantos − AFP − impuesto del mes.
-// Si no hay pago "del mes siguiente" (pago único), cada pago es share × (ganado − AFP − impuesto).
-// Un mes incompleto (el de ingreso) se paga proporcional: bruto × días/30, sin adelanto.
+// Pagos del sueldo por día (SPEC 9 y 9.5). Para cada mes que se paga, sus pagos van en orden
+// cronológico: los primeros son adelantos (share × bruto, sin descuentos) y el último es el resto
+// (lo ganado − adelantos − AFP − impuesto del mes).
+//   - Luz del Sur (real, nov 2026): el 5 adelanto (del 21 al 5) y el 20 el resto (del 6 al 20), mismo mes.
+//   - Default anterior del SPEC: el 20 adelanto y el 5 del mes siguiente el resto (month_offset 1).
+//   - Un solo pago: el mes completo con descuentos.
+// Un mes incompleto (el de ingreso) se paga proporcional, sin adelanto, y solo si la fecha de pago
+// es posterior al ingreso (los días de octubre 2026 no se pagaron).
 
 import { afpTotalRate, type AfpRates } from "./afp";
 import { round2 } from "./money";
@@ -42,45 +45,49 @@ function worked(profile: SalaryProfile, y: number, m: number): { full: boolean; 
 
 /**
  * Pagos que caen en `date`. `monthlyTax(YYYY-MM)` = impuesto de quinta estimado del mes
- * (settings.monthly_tax_estimate); `realAmount(part)` = último monto real corregido por el
- * usuario para ese tipo de pago (la primera boleta ajusta los siguientes, SPEC 9.1).
+ * (settings.monthly_tax_estimate); `adjustment(part)` = diferencia que mostró el último pago real de
+ * ese tipo frente a la fórmula (la boleta real ajusta los siguientes sin perder los cambios de impuesto).
  */
 export function salaryPaymentsOn(
   date: string,
   profile: SalaryProfile,
   monthlyTax: (ym: string) => number,
-  realAmount: (part: SalaryPayment["part"]) => number | null = () => null,
+  adjustment: (part: SalaryPayment["part"]) => number = () => 0,
 ): SalaryPayment[] {
   const [y, m, d] = date.split("-").map(Number);
-  const hasDeferred = profile.paySchedule.some((p) => (p.month_offset ?? 0) > 0);
-  const advanceShare = profile.paySchedule.filter((p) => !(p.month_offset ?? 0)).reduce((s, p) => s + p.share, 0);
+  const items = profile.paySchedule.map((p) => ({ ...p, offset: p.month_offset ?? 0 }));
+  // Orden cronológico de los pagos de un mismo mes: primero por mes de pago, luego por día.
+  const ordered = [...items].sort((a, b) => a.offset - b.offset || a.day - b.day);
+  const last = ordered.at(-1)!;
+  const advanceShare = ordered.slice(0, -1).reduce((s, p) => s + p.share, 0);
   const payments: SalaryPayment[] = [];
 
-  for (const item of profile.paySchedule) {
-    if (item.day !== d) continue;
-    const offset = item.month_offset ?? 0;
-    const cy = m - offset < 1 ? y - 1 : y;
-    const cm = ((m - offset - 1 + 12) % 12) + 1;
+  for (const item of items) {
+    if (item.day !== d || date < profile.startDate) continue;
+    const cy = m - item.offset < 1 ? y - 1 : y;
+    const cm = ((m - item.offset - 1 + 12) % 12) + 1;
     const covers = `${cy}-${pad(cm)}`;
     const { full, days } = worked(profile, cy, cm);
     if (days === 0) continue;
 
     const earned = full ? profile.monthlyGross : (profile.monthlyGross * days) / 30;
     const deductions = round2(earned * afpTotalRate(profile.afpRates)) + monthlyTax(covers);
+    const isLast = item === items.find((i) => i.day === last.day && i.offset === last.offset);
 
-    if (hasDeferred && offset === 0) {
-      if (!full || date < profile.startDate) continue; // en el mes de ingreso no hay adelanto
-      payments.push({ date, covers, part: "adelanto", amount: realAmount("adelanto") ?? round2(item.share * profile.monthlyGross) });
-    } else if (hasDeferred) {
-      if (!full) {
-        payments.push({ date, covers, part: "parcial", amount: round2(earned - deductions) });
-      } else {
-        const rest = round2(earned - advanceShare * profile.monthlyGross - deductions);
-        payments.push({ date, covers, part: "resto", amount: realAmount("resto") ?? rest });
-      }
+    if (items.length === 1) {
+      payments.push({ date, covers, part: "unico", amount: round2(item.share * (earned - deductions) + adjustment("unico")) });
+    } else if (!isLast) {
+      if (!full) continue; // en el mes de ingreso no hay adelanto
+      payments.push({ date, covers, part: "adelanto", amount: round2(item.share * profile.monthlyGross + adjustment("adelanto")) });
+    } else if (!full) {
+      payments.push({ date, covers, part: "parcial", amount: round2(earned - deductions) });
     } else {
-      if (date < profile.startDate) continue;
-      payments.push({ date, covers, part: "unico", amount: realAmount("unico") ?? round2(item.share * (earned - deductions)) });
+      payments.push({
+        date,
+        covers,
+        part: "resto",
+        amount: round2(earned - advanceShare * profile.monthlyGross - deductions + adjustment("resto")),
+      });
     }
   }
   return payments;

@@ -12,6 +12,7 @@ import {
   type IncomeProfileLite,
   type PayItem,
   type SalaryPayment,
+  type SalaryProfile,
 } from "@/lib/finance";
 import { formatMonth } from "@/lib/format";
 import type { Database } from "@/lib/supabase/database.types";
@@ -38,19 +39,6 @@ export async function registerSalaryPayments(db: DB, today: string, lookbackDays
   const accountId = (get("default_accounts") ?? {}).ingreso as string | undefined;
   if (!accountId) return { registered: 0 };
 
-  // Último monto corregido por el usuario para cada tipo de pago (la boleta real manda).
-  const { data: past } = await db
-    .from("income_events")
-    .select("note, expected_amount, tx:transactions(amount_pen, status)")
-    .eq("kind", "sueldo")
-    .order("expected_date", { ascending: false })
-    .limit(12);
-  const realAmount = (part: SalaryPayment["part"]) => {
-    const e = past?.find((p) => p.note === part);
-    const tx = e?.tx as { amount_pen: number; status: string } | null;
-    return tx && tx.status === "confirmado" && Number(tx.amount_pen) !== Number(e!.expected_amount) ? Number(tx.amount_pen) : null;
-  };
-
   const salary = {
     startDate: profile.start_date,
     endDate: profile.end_date,
@@ -60,12 +48,14 @@ export async function registerSalaryPayments(db: DB, today: string, lookbackDays
   };
   const tax = (ym: string) => monthlyTaxFor(ym, taxByPeriod);
 
+  const adjustment = await loadSalaryAdjustment(db, salary, tax, today);
+
   let registered = 0;
   for (let i = lookbackDays; i >= 0; i--) {
     const d = new Date(`${today}T12:00:00Z`);
     d.setUTCDate(d.getUTCDate() - i);
     const date = d.toISOString().slice(0, 10);
-    for (const pay of salaryPaymentsOn(date, salary, tax, realAmount)) {
+    for (const pay of salaryPaymentsOn(date, salary, tax, adjustment)) {
       const { data: exists } = await db.from("income_events").select("id").eq("kind", "sueldo").eq("expected_date", date).maybeSingle();
       if (exists) continue;
       const [y, m] = pay.covers.split("-").map(Number);
@@ -230,4 +220,23 @@ export async function registerAutoDebits(db: DB, today: string) {
       .eq("id", d.id);
   }
   return { registered };
+}
+
+/** Diferencia del último pago real de cada tipo frente a la fórmula (la boleta real ajusta los siguientes). */
+export async function loadSalaryAdjustment(db: DB, salary: SalaryProfile, tax: (ym: string) => number, today: string) {
+  const { data: past } = await db
+    .from("income_events")
+    .select("expected_date, tx:transactions(amount_pen, status)")
+    .eq("kind", "sueldo")
+    .lt("expected_date", today)
+    .order("expected_date", { ascending: false })
+    .limit(12);
+  const deltas = new Map<SalaryPayment["part"], number>();
+  for (const e of past ?? []) {
+    const tx = e.tx as { amount_pen: number; status: string } | null;
+    if (!tx || tx.status !== "confirmado") continue;
+    const formula = salaryPaymentsOn(e.expected_date, salary, tax)[0];
+    if (formula && !deltas.has(formula.part)) deltas.set(formula.part, Number(tx.amount_pen) - formula.amount);
+  }
+  return (part: SalaryPayment["part"]) => deltas.get(part) ?? 0;
 }

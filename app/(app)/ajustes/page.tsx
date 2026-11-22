@@ -1,4 +1,5 @@
-import { ChevronDown, LogOut } from "lucide-react";
+import { ChevronDown, Lock, LogOut } from "lucide-react";
+import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { CategoryIcon } from "@/components/category-icon";
@@ -271,6 +272,20 @@ export default async function SettingsPage() {
               </div>
             </SettingsForm>
           </Expandable>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Configuración avanzada</CardTitle>
+          <CardDescription>Con clave: pausar la lectura automática de correos y ver la cola.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button asChild variant="outline" size="touch">
+            <Link href="/configuracion">
+              <Lock /> Abrir configuración
+            </Link>
+          </Button>
         </CardContent>
       </Card>
 

@@ -66,3 +66,23 @@ describe("POST /api/ingest", () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe("pausa de la lectura (Configuración)", () => {
+  it("en pausa, el correo se guarda en cola sin registrarse; al reanudar se procesa", async () => {
+    const { setIngestPaused } = await import("@/lib/ingest/pause");
+    const { processPendingEmails } = await import("@/lib/ingest/process");
+    await setIngestPaused(admin as never, true);
+    try {
+      const id = `test-ingest-pausa-${Date.now()}`;
+      const res = await POST(request({ sent_at: new Date().toISOString(), messages: [{ ...message, gmail_message_id: id }] }));
+      expect(res.status).toBe(200);
+      expect((await res.json()).processing).toMatchObject({ paused: true, processed: 0 });
+      const { data: queued } = await admin.from("raw_emails").select("parse_status").eq("gmail_message_id", id).single();
+      expect(queued?.parse_status).toBe("pendiente");
+      const r = await processPendingEmails(admin as never, { ignorePause: true });
+      expect(r.processed).toBeGreaterThanOrEqual(1);
+    } finally {
+      await setIngestPaused(admin as never, false);
+    }
+  });
+});

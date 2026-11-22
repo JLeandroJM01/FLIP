@@ -73,6 +73,7 @@ export async function getCardOverview(supabase: DB, catalogs: Catalogs, balances
     daysToDue: daysBetween(today, due),
     estimate,
     statementSource: statement?.source ?? null,
+    minimum: statement && (statement.min_pen != null || statement.min_usd != null) ? { pen: statement.min_pen ?? 0, usd: statement.min_usd ?? 0 } : null,
     totalPen,
     fx,
     used: round2(used),

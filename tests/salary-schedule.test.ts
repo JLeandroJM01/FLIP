@@ -40,8 +40,31 @@ describe("sueldo automático (SPEC 9.5)", () => {
     const single = { ...profile, paySchedule: [{ day: 20, share: 1 }] };
     expect(on("2027-03-20", single)[0]).toMatchObject({ part: "unico", covers: "2027-03", amount: 3824.62 });
   });
-  it("si el usuario corrigió un pago, los siguientes usan el monto real", () => {
-    const real = salaryPaymentsOn("2027-02-05", profile, tax, (part) => (part === "resto" ? 1500 : null));
-    expect(real[0].amount).toBe(1500);
+  it("la diferencia del último pago real se aplica a los siguientes del mismo tipo", () => {
+    const adjusted = salaryPaymentsOn("2027-02-05", profile, tax, (part) => (part === "resto" ? -2.13 : 0));
+    expect(adjusted[0].amount).toBe(1429.99);
+  });
+});
+
+describe("sueldo real de Luz del Sur (nov 2026): el 5 adelanto, el 20 el resto; AFP 11.37%", () => {
+  const real: SalaryProfile = {
+    ...profile,
+    paySchedule: [{ day: 5, share: 0.5 }, { day: 20, share: 0.5 }],
+    afpRates: { aporte: 0.1, seguro: 0.0137, comision: 0 },
+  };
+  it("noviembre: 2,392.50 + 1,848.45 = 4,240.95 (lo mismo que llegó: 2,394.63 + 1,846.32)", () => {
+    const a = salaryPaymentsOn("2026-11-05", real, tax)[0];
+    const b = salaryPaymentsOn("2026-11-20", real, tax)[0];
+    expect(a).toMatchObject({ part: "adelanto", covers: "2026-11", amount: 2392.5 });
+    expect(b).toMatchObject({ part: "resto", covers: "2026-11", amount: 1848.45 });
+    expect(Math.round((a.amount + b.amount) * 100) / 100).toBe(4240.95);
+  });
+  it("los días de octubre no se pagan (la fecha de pago es anterior al ingreso)", () => {
+    expect(salaryPaymentsOn("2026-10-20", real, tax)).toEqual([]);
+  });
+  it("con la diferencia real (+2.13 / −2.13): 5 dic = 2,394.63 y 20 dic = 1,746.32 (con la retención de diciembre)", () => {
+    const adj = (part: string) => (part === "adelanto" ? 2.13 : part === "resto" ? -2.13 : 0);
+    expect(salaryPaymentsOn("2026-12-05", real, tax, adj)[0].amount).toBe(2394.63);
+    expect(salaryPaymentsOn("2026-12-20", real, tax, adj)[0].amount).toBe(1746.32);
   });
 });

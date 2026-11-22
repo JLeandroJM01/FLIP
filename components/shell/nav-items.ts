@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CreditCard, Home, Landmark, Settings, Target, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, CreditCard, Home, Landmark, Lock, Settings, Target, Wallet, type LucideIcon } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon };
 
@@ -14,7 +14,10 @@ export const SIDEBAR_ITEMS: NavItem[] = [
 ];
 
 /** En el celular, estas pantallas se abren desde "Más". */
-export const MORE_ITEMS = SIDEBAR_ITEMS.filter((i) => ["/tarjeta", "/deudas", "/ingresos", "/ajustes"].includes(i.href));
+export const MORE_ITEMS: NavItem[] = [
+  ...SIDEBAR_ITEMS.filter((i) => ["/tarjeta", "/deudas", "/ingresos", "/ajustes"].includes(i.href)),
+  { href: "/configuracion", label: "Configuración (con clave)", icon: Lock },
+];
 
 /** Pantallas del SPEC que llegan en fases siguientes (se muestran en "Más"). */
 export const UPCOMING = [{ label: "Análisis", phase: "Fase 4" }];

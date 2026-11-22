@@ -17,7 +17,7 @@ import type { Catalogs } from "@/lib/types";
 
 type DB = SupabaseClient<Database>;
 
-export type CardStatementSetting = { due: string; pen: number; usd: number; source?: string };
+export type CardStatementSetting = { due: string; pen: number; usd: number; min_pen?: number; min_usd?: number; source?: string };
 
 export async function loadProjectionContext(supabase: DB, catalogs: Catalogs, today: string): Promise<ProjectionContext | null> {
   const [{ data: profile }, settings, balances, { data: debts }] = await Promise.all([

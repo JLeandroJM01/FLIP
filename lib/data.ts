@@ -233,10 +233,12 @@ export async function getNextSalaryPayment(supabase: DB, today: string): Promise
     afpRates: { ...DEFAULT_AFP_RATES, ...((settings.afp_rates ?? {}) as Partial<AfpRates>) },
   };
   const tax = (ym: string) => monthlyTaxFor(ym, taxByPeriod);
+  const { loadSalaryAdjustment } = await import("@/lib/ingest/recurring");
+  const adjustment = await loadSalaryAdjustment(supabase, salary, tax, today);
   for (let i = 0; i <= 45; i++) {
     const d = new Date(`${today}T12:00:00Z`);
     d.setUTCDate(d.getUTCDate() + i);
-    const [pay] = salaryPaymentsOn(d.toISOString().slice(0, 10), salary, tax);
+    const [pay] = salaryPaymentsOn(d.toISOString().slice(0, 10), salary, tax, adjustment);
     if (pay) return pay;
   }
   return null;

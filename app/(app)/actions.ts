@@ -214,6 +214,7 @@ export async function reprocessEmails(): Promise<ActionState> {
   const { supabase } = await requireUser();
   const { processPendingEmails } = await import("@/lib/ingest/process");
   const r = await processPendingEmails(supabase, { retryErrors: true, retryUnknown: true });
+  if (r.paused) return { ok: false, message: "La lectura de correos está en pausa: reactívala en Configuración" };
   revalidatePath("/", "layout");
   return { ok: true, message: `Procesados ${r.processed}: ${r.ok} bien, ${r.ignored} ignorados, ${r.unknown} sin entender, ${r.errors} con error` };
 }

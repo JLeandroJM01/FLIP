@@ -99,14 +99,14 @@ insert into public.income_profile (employer, start_date, monthly_gross, grat_day
                                    afp_name, afp_fund, afp_commission_type, pay_schedule,
                                    profit_sharing_salaries, bonus_salaries_max)
 values ('Luz del Sur', '2026-10-26', 4785, 35, 0.0675, true,
-        'Prima', 2, 'flujo',
-        '[{"day": 20, "share": 0.5}, {"day": 5, "share": 0.5, "month_offset": 1}]',
+        'Prima', 2, 'mixta',
+        '[{"day": 5, "share": 0.5}, {"day": 20, "share": 0.5}]',
         4.5, 2.0);
 
 -- ───────── Parámetros (secciones 8, 9, 9.1 y 17) ─────────
 insert into public.settings (key, value) values
   ('uit', '{"2026": 5500}'),
-  ('afp_rates', '{"aporte": 0.10, "seguro": 0.0137, "comision": 0.016}'),
+  ('afp_rates', '{"aporte": 0.10, "seguro": 0.0137, "comision": 0}'),
   ('shared_prompt_threshold', '60'),
   ('shared_prompt_categories', '["Comida", "Delivery", "Salidas"]'),
   ('monthly_budget', '1500'),

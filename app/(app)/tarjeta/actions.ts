@@ -8,7 +8,7 @@ import type { CardStatementSetting } from "@/lib/projection-data";
 import type { Json } from "@/lib/supabase/database.types";
 
 const money = z.preprocess((v) => (v === "" || v == null ? 0 : Number(String(v).replace(",", "."))), z.number().min(0, "Monto inválido"));
-const schema = z.object({ due: z.iso.date("Fecha inválida"), pen: money, usd: money });
+const schema = z.object({ due: z.iso.date("Fecha inválida"), pen: money, usd: money, min_pen: money, min_usd: money });
 
 /** Monto real del estado de cuenta (SPEC 10): reemplaza al estimado de ese vencimiento. */
 export async function saveCardStatement(_prev: ActionState, fd: FormData): Promise<ActionState> {

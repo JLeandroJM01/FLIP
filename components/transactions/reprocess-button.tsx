@@ -21,7 +21,8 @@ export function ReprocessButton() {
       onClick={() =>
         startTransition(async () => {
           const r = await reprocessEmails();
-          toast.success(r.message ?? "Listo");
+          if (r.ok) toast.success(r.message ?? "Listo");
+          else toast.error(r.message ?? "No se pudo");
         })
       }
     >

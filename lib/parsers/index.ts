@@ -6,7 +6,7 @@ import { parseMoney, parsePercent, parseRate, type Money } from "./money";
 import { cleanMerchant, field, last4After, normalizeBody } from "./text";
 
 /** Subir cuando cambie la lógica: permite volver a leer correos viejos (SPEC 3.2). */
-export const PARSER_VERSION = "4";
+export const PARSER_VERSION = "5";
 
 /** Cómo identificar la cuenta: últimos 4 de la cuenta/tarjeta, tarjeta de débito asociada, Yape o efectivo. */
 export type AccountRef =
@@ -356,7 +356,12 @@ const PARSERS: Parser[] = [
     name: "yape_servicio",
     matches: subjectHas("Tu yapeo de servicio ha sido confirmado"),
     parse: (body) => {
-      const r = need(parseMoney(field(body, "Monto total")), parseEmailDate(field(body, "Fecha y hora")), "yapeo de servicio");
+      // Plantilla anterior: "Monto total"; desde nov 2026: "Monto pagado".
+      const r = need(
+        parseMoney(field(body, "Monto total") ?? field(body, "Monto pagado")),
+        parseEmailDate(field(body, "Fecha y hora")),
+        "yapeo de servicio",
+      );
       if (isResult(r)) return r;
       return {
         kind: "transactions",

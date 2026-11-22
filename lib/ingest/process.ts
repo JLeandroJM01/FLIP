@@ -8,12 +8,13 @@ import { limaDateKey } from "@/lib/dates";
 import { parseEmail, PARSER_VERSION, type ParsedTx, type ParseResult } from "@/lib/parsers";
 import type { Database } from "@/lib/supabase/database.types";
 import { findDuplicate, isGenericMerchant, matchPerson, matchRule, resolveAccount, type DupCandidate } from "./match";
+import { getIngestState } from "./pause";
 
 type DB = SupabaseClient<Database>;
 type RawEmail = Pick<Database["public"]["Tables"]["raw_emails"]["Row"], "id" | "subject" | "body" | "received_at">;
 type Outcome = { status: "ok" | "ignorado" | "desconocido" | "error"; parser: string; message?: string };
 
-export type ProcessSummary = { processed: number; ok: number; ignored: number; unknown: number; errors: number };
+export type ProcessSummary = { processed: number; ok: number; ignored: number; unknown: number; errors: number; paused?: boolean };
 
 async function loadContext(db: DB) {
   const [accounts, categories, rules, people, defaults] = await Promise.all([
@@ -238,12 +239,17 @@ export type ProcessOptions = {
   retryErrors?: boolean;
   /** Volver a leer los desconocidos con una versión anterior del lector. */
   retryUnknown?: boolean;
+  /** Procesar aunque la lectura esté en pausa (solo al reanudar). */
+  ignorePause?: boolean;
   limit?: number;
 };
 
 /** Procesa los correos pendientes (y, si se pide, los que fallaron), del más antiguo al más nuevo. */
 export async function processPendingEmails(db: DB, options: ProcessOptions = {}): Promise<ProcessSummary> {
-  const { retryErrors = false, retryUnknown = false, limit = 200 } = options;
+  const { retryErrors = false, retryUnknown = false, limit = 200, ignorePause = false } = options;
+  if (!ignorePause && (await getIngestState(db)).paused) {
+    return { processed: 0, ok: 0, ignored: 0, unknown: 0, errors: 0, paused: true }; // en cola
+  }
   const filters = ["parse_status.eq.pendiente"];
   if (retryErrors) filters.push("parse_status.eq.error");
   if (retryUnknown) {
@@ -254,6 +260,8 @@ export async function processPendingEmails(db: DB, options: ProcessOptions = {})
     filters.push(`and(parser.eq.consumo_debito,error.like.duplicado*,parser_version.neq.${PARSER_VERSION})`);
     // Desconocidos que el usuario ignoró a mano: se vuelven a leer por si ahora hay un lector.
     filters.push(`and(parse_status.eq.ignorado,parser.eq.desconocido,parser_version.neq.${PARSER_VERSION})`);
+    // Ignorados a mano desde "Correos sin entender" (solo se podían ignorar los que fallaron): se releen con un lector nuevo.
+    filters.push(`and(parse_status.eq.ignorado,error.eq.ignorado a mano,parser_version.neq.${PARSER_VERSION})`);
   }
   const { data: pending } = await db
     .from("raw_emails")
@@ -273,7 +281,9 @@ export async function processPendingEmails(db: DB, options: ProcessOptions = {})
       (e: Error): Outcome => ({ status: "error", parser: "?", message: e.message }),
     );
     // Si el usuario lo había ignorado y sigue sin entenderse, queda ignorado.
-    if (raw.parse_status === "ignorado" && outcome.status === "desconocido") outcome = { ...outcome, status: "ignorado" };
+    if (raw.parse_status === "ignorado" && (outcome.status === "desconocido" || outcome.status === "error")) {
+      outcome = { ...outcome, status: "ignorado", message: "ignorado a mano" };
+    }
     await db
       .from("raw_emails")
       .update({

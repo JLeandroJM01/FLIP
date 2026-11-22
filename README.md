@@ -85,6 +85,7 @@ En **Authentication → Providers → Google**: activado, con el Client ID y Sec
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret key de Supabase (solo la usa el servidor: ingesta de Gmail) |
 | `INGEST_SECRET` | `openssl rand -hex 32`; el mismo valor va en el Apps Script |
 | `CRON_SECRET` | `openssl rand -hex 32`; Vercel lo manda solo a la tarea diaria (`vercel.json`) |
+| `CONFIG_PIN` | clave numérica de la sección Configuración (pausa de la lectura de correos) |
 
 Después de agregar o cambiar variables hay que volver a desplegar (*Deployments → Redeploy*).
 

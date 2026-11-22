@@ -2,7 +2,7 @@
 
 **FLIP:** Finanzas y Liderazgo Inteligente con un Propósito.
 **Usuario:** José Leandro (uso personal, un solo usuario)
-**Versión:** 1.13 — 2 de noviembre de 2026 (yapeo Yape→Yape, Plin rechazado, gráfico por categoría). 1.12 — 2 de noviembre de 2026 (backfill real: cuenta ****8175, crédito Yape de 9 cuotas, formatos 15–16, tipo de cambio de SUNAT). 1.11 — 2 de noviembre de 2026 (Fase 3: la empresa sale del proyecto; orden de deudas, fechas de pago, AFP, meta 30%). 1.10 — 2 de noviembre de 2026 (formatos 13–14 y correos ignorados vistos en la ingesta real; "Por revisar" incluye lo que llega sin categoría; tarea diaria). 1.9: sueldo recurrente, formato 7 y US$, hilos de Gmail. 1.8: correos reales, cuentas ****2046/****6060, formatos 10–12. 1.7: saldos de las cuentas. 1.6: nombre FLIP, cuentas reales, Yape en débito, reglas de efectivo y reembolsos
+**Versión:** 1.14 — 21 de noviembre de 2026 (sueldo y AFP reales, pausa de la lectura de correos, plantilla nueva del yapeo de servicio). 1.13 — 2 de noviembre de 2026 (yapeo Yape→Yape, Plin rechazado, gráfico por categoría). 1.12 — 2 de noviembre de 2026 (backfill real: cuenta ****8175, crédito Yape de 9 cuotas, formatos 15–16, tipo de cambio de SUNAT). 1.11 — 2 de noviembre de 2026 (Fase 3: la empresa sale del proyecto; orden de deudas, fechas de pago, AFP, meta 30%). 1.10 — 2 de noviembre de 2026 (formatos 13–14 y correos ignorados vistos en la ingesta real; "Por revisar" incluye lo que llega sin categoría; tarea diaria). 1.9: sueldo recurrente, formato 7 y US$, hilos de Gmail. 1.8: correos reales, cuentas ****2046/****6060, formatos 10–12. 1.7: saldos de las cuentas. 1.6: nombre FLIP, cuentas reales, Yape en débito, reglas de efectivo y reembolsos
 **Para:** construirla con Claude Code. Este documento tiene todo el contexto; los puntos que aún faltan confirmar están en la sección 17.
 
 ---
@@ -154,6 +154,8 @@ Todos los de BCP vienen de **"BCP Notificaciones"** y los de Yape de **"YAPE Not
 
 **Plin rechazado:** el consumo con débito y su devolución llegan en el mismo minuto con el **mismo número de operación**. No son duplicados (son de distinto tipo): se crea el gasto y la devolución lo anula.
 
+**Plantilla nueva del formato 7 (nov 2026):** el monto viene como `Monto pagado` (antes `Monto total`); ambos se aceptan.
+
 **Confirmado con correos reales:** formato 7 (`Tu yapeo de servicio ha sido confirmado`: Monto total, Yapero(a), Fecha y hora `02 Nov, 2026 - 01:58 pm`, Nº de operación Yape, Empresa `Metropolitano y Corredores`, Servicio `Recarga de Tarjetas`, Código de usuario; sale de la cuenta de ahorros → Transporte por la regla "Metropolitano") y consumo en dólares con la tarjeta de crédito (formato 1 con `$ 0.45` en `APPLE.COM/BILL`).
 
 **Formatos de fecha encontrados (cada parser debe aceptar el suyo):**
@@ -245,8 +247,8 @@ Caso típico: José paga con tarjeta una comida en grupo y sus amigos le van yap
 ## 9. Ingresos — Luz del Sur
 
 **Puesto:** Analista de Inteligencia Artificial Junior. **Ingreso:** 26 de octubre de 2026.
-**AFP:** Prima, Fondo 2, **comisión sobre flujo de 1.60%** → descuento total **12.97%** del sueldo (10% aporte + 1.37% prima de seguro + 1.60% comisión). Solo el 10% va a tu fondo.
-**Días de pago:** **el 20 y el 5**, la mitad cada uno (por defecto: el 20 es el adelanto del mes y el 5 el resto del mes anterior, con los descuentos). Tal vez cambie a pago único el 20 más adelante → `pay_schedule` editable en ajustes.
+**AFP:** Prima, Fondo 2. **Confirmado con las boletas de nov 2026: el descuento del sueldo es 11.37%** (10% aporte + 1.37% prima de seguro); la comisión no sale del sueldo (comisión mixta, sobre el fondo). Solo el 10% va a tu fondo. *(Antes se asumía 12.97% con comisión sobre flujo.)*
+**Días de pago (real, nov 2026):** **el 5** paga lo trabajado del 21 al 5 (≈ 50% del bruto, sin descuentos: S/ 2,394.63) y **el 20** lo trabajado del 6 al 20 (el resto del mes con AFP e impuesto: S/ 1,846.32). Neto de un mes: **S/ 4,240.95**. Los 6 días de octubre 2026 no se pagaron. Los estimados siguientes aplican la diferencia del último pago real (+2.13 / −2.13) sobre la fórmula. `pay_schedule` editable en ajustes.
 
 | Concepto | Regla | Monto estimado |
 |---|---|---|
@@ -411,6 +413,9 @@ Supuestos: Nuevo Crédito Mivivienda (S/ 400k está dentro del rango; verificar 
 ## 15.1 Tarea diaria
 Vercel Cron, todos los días a las 7:00 (Lima), `GET /api/cron/diario` con `Authorization: Bearer CRON_SECRET`: registra el sueldo (recupera hasta 7 días si se saltó alguno), reintenta los correos con error (p. ej. sin tipo de cambio) y borra el texto de los correos de más de 90 días.
 
+## 15.2 Pausa de la lectura de correos
+En **Configuración** (protegida con una clave numérica, `CONFIG_PIN`) el usuario puede **pausar** la lectura automática: los correos siguen llegando y se guardan, pero quedan **en cola** sin registrarse (ni por el Apps Script, ni por la tarea diaria, ni por "Volver a leer"). Al **reanudar**, la cola se procesa en orden. El sueldo automático y la cuota del crédito Yape no se pausan (no vienen del correo). Mientras está en pausa, toda la app muestra un aviso con los correos en cola.
+
 ## 16. Seguridad y privacidad
 - Login solo con Google y solo con el correo permitido. RLS en todas las tablas.
 - El endpoint de ingesta exige firma HMAC; el secreto vive en las variables de entorno de Vercel y en las propiedades del Apps Script (nunca en el código).
@@ -421,7 +426,7 @@ Vercel Cron, todos los días a las 7:00 (Lima), `GET /api/cron/diario` con `Auth
 ---
 
 ## 17. Pendientes por confirmar
-1. Confirmar en la primera boleta que el descuento de AFP sea 12.97% (S/ 620.61).
+1. ~~AFP~~: confirmado 11.37% (S/ 544.05), sección 9.
 2. La **primera boleta real** (para ajustar el neto y confirmar cómo se reparte el pago entre el 20 y el 5).
 3. Monto real de la **liquidación de Prima AFP** y del certificado de rentas y retenciones (para afinar el impuesto de 2026).
 4. **Fecha de cierre** exacta de la tarjeta. Compras en cuotas: **sí hay** (2 nov 2026: S/ 1,060 en MUSIC ENTERTAINMENT pasado a 3 cuotas de ~S/ 408.23, TEA 91.89%); revisar si hay otras en el estado de cuenta.

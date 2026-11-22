@@ -75,7 +75,7 @@ Entornos: `.env.local` apunta al Supabase en la nube; `.env.development.local` (
 ## Finanzas (lib/finance)
 - Funciones puras, sin acceso a la base de datos, con tests que usan los valores de la sección 19 del SPEC.
 - Montos en TS como `number`, redondeados con `round2` (céntimos) en cada resultado de dinero.
-- AFP 12.97% (10% aporte + 1.37% seguro + 1.60% comisión sobre flujo).
+- AFP real: 11.37% (10% aporte + 1.37% seguro; la comisión es mixta y no sale del sueldo). Sueldo: el 5 adelanto (~50% del bruto), el 20 el resto con descuentos; neto S/ 4,240.95. Los estimados aplican la diferencia del último pago real (`loadSalaryAdjustment`).
 - Gratificación: sueldo × días base (35) / 30 × (1 + bonificación extraordinaria 6.75% por EPS) × meses completos / 6. La tasa de bonificación es un parámetro, no una constante. A gratificaciones, utilidades y bono no se les descuenta AFP, sí impuesto.
 - Impuesto de quinta: renta neta = bruto anual − 7 UIT; tramos 8% (hasta 5 UIT), 14% (5–20), 17% (20–35), 20% (35–45), 30% (> 45). UIT 2026 = S/ 5,500.
 - Parámetros (UIT, tasas AFP, días de pago, sueldos de utilidades, bono máximo, umbral de gasto compartido) viven en `settings`/`income_profile`, no en el código.
@@ -84,7 +84,7 @@ Entornos: `.env.local` apunta al Supabase en la nube; `.env.development.local` (
 - Login solo con Google y solo para `ALLOWED_EMAIL`. RLS en todas las tablas.
 - `lib/supabase/admin.ts` (service role, salta RLS) solo en procesos sin sesión: `/api/ingest` y tareas programadas. Esas rutas van en `MACHINE_PATHS` del proxy y se autentican con su propia firma.
 - Nada de secretos en el código: `.env.local` (no se versiona) y `.env.example` como plantilla.
-- Variables: `SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_EMAIL`, `INGEST_SECRET`, `CRON_SECRET`, `ANTHROPIC_API_KEY` (opcional); para Supabase local, `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` y `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET`.
+- Variables: `SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_EMAIL`, `INGEST_SECRET`, `CRON_SECRET`, `CONFIG_PIN` (clave de /configuracion; nunca en el código ni en los tests), `ANTHROPIC_API_KEY` (opcional); para Supabase local, `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` y `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET`.
 - Solo últimos 4 dígitos de tarjetas. `raw_emails.body` se borra a los 90 días.
 
 ## Fase 3 (dinero inteligente)
@@ -102,6 +102,7 @@ Entornos: `.env.local` apunta al Supabase en la nube; `.env.development.local` (
 - Fixtures nuevos: solo anonimizados (sin nombres, teléfonos ni códigos reales). `ejemplos/` (capturas reales) está en .gitignore.
 - Si cambia la lógica de un parser, subir `PARSER_VERSION`; "Volver a leer" (y la tarea diaria) relee desconocidos, ignorados a mano sin lector, devoluciones y consumos marcados como duplicados de una versión anterior.
 - Duplicado por nº de operación exige el mismo tipo (un consumo y su devolución comparten número).
+- Pausa (`settings.ingest.paused`): `processPendingEmails` no procesa nada en pausa salvo `ignorePause` (lo usa solo "Reanudar" en /configuracion). Los correos quedan `pendiente` = cola.
 
 ## Rendimiento
 - `createClient`, `requireUser`, `getCatalogs`, `getSettings`, `getAccountBalances` y `countPendingReview` están memorizados por request (`React.cache`): el layout y la página comparten las consultas. Llamarlos con el mismo cliente.

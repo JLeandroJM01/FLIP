@@ -28,19 +28,19 @@ describe("calendario de ingresos (SPEC 9, fechas del usuario)", () => {
     startDate: "2026-10-26", endDate: null, monthlyGross: 4785, gratDaysBase: 35, gratBonusRate: 0.0675,
     profitSharingSalaries: 4.5, afpRates: DEFAULT_AFP_RATES,
   };
-  const cal = { gratificacion_day: 15, cts_day: 20, utilidades_month: 4, utilidades_day: 20 };
+  const cal = { gratificacion_day: 5, cts_day: 20, utilidades_month: 4, utilidades_day: 20 };
   const est = { cts: { "2027-05": 2550, default: 2860 }, prima_utilidades: { "2027-03": 5260 }, vacation_month: 10 };
   const ev = (y: number, m: number) => incomeEventsInMonth(y, m, profile, cal, est);
 
-  it("dic 2026: gratificación de 1,986.44 el 15; sin CTS en nov 2026", () => {
-    expect(ev(2026, 12)).toEqual([expect.objectContaining({ kind: "gratificacion", date: "2026-12-15", amount: 1986.44 })]);
+  it("dic 2026: gratificación de 1,986.44 con el sueldo del 5 (sábado → viernes 4); sin CTS en nov 2026", () => {
+    expect(ev(2026, 12)).toEqual([expect.objectContaining({ kind: "gratificacion", date: "2026-12-04", amount: 1986.44 })]);
     expect(ev(2026, 11)).toEqual([]);
   });
   it("2027: Prima en marzo (día por confirmar), utilidades el 20 abr, CTS el 20 may, gratificación completa en julio", () => {
     expect(ev(2027, 3)).toEqual([expect.objectContaining({ kind: "otro", amount: 5260, dayUnknown: true })]);
     expect(ev(2027, 4)).toEqual([expect.objectContaining({ kind: "utilidades", date: "2027-04-20", amount: 3952.54 })]);
     expect(ev(2027, 5)).toEqual([expect.objectContaining({ kind: "cts", date: "2027-05-20", amount: 2550, illiquid: true })]);
-    expect(ev(2027, 7)[0]).toMatchObject({ kind: "gratificacion", amount: 5959.32 });
+    expect(ev(2027, 7)[0]).toMatchObject({ kind: "gratificacion", date: "2027-07-05", amount: 5959.32 });
   });
   it("asignación vacacional desde oct 2027 y utilidades completas desde abr 2028", () => {
     expect(ev(2026, 10)).toEqual([]);

@@ -1,13 +1,16 @@
-// Pagos del sueldo por día (SPEC 9 y 9.5). Para cada mes que se paga, sus pagos van en orden
-// cronológico: los primeros son adelantos (share × bruto, sin descuentos) y el último es el resto
-// (lo ganado − adelantos − AFP − impuesto del mes).
-//   - Luz del Sur (real, nov 2026): el 5 adelanto (del 21 al 5) y el 20 el resto (del 6 al 20), mismo mes.
-//   - Default anterior del SPEC: el 20 adelanto y el 5 del mes siguiente el resto (month_offset 1).
+// Pagos del sueldo de Luz del Sur por día (SPEC 9 y 9.5).
+//   - Quincenas (real desde dic 2026): pagos del mismo mes (sin month_offset). Los primeros pagan su
+//     parte de lo ganado menos la AFP (5 dic 2026: 50% × 4,240.95 = 2,120.48) y el último, el resto
+//     (lo ganado − quincenas − AFP − impuesto del mes). El 5 paga del 21 al 5 y el 20 del 6 al 20.
+//   - Adelanto + resto (default anterior del SPEC, con month_offset): el adelanto es share × bruto sin
+//     descuentos y el resto, lo ganado − adelantos − descuentos.
 //   - Un solo pago: el mes completo con descuentos.
+//   - Si la fecha cae sábado, domingo o feriado, se paga el día hábil ANTERIOR.
 // Un mes incompleto (el de ingreso) se paga proporcional, sin adelanto, y solo si la fecha de pago
 // es posterior al ingreso (los días de octubre 2026 no se pagaron).
 
 import { afpTotalRate, type AfpRates } from "./afp";
+import { businessDayOnOrBefore } from "./business-days";
 import { round2 } from "./money";
 
 export type PayItem = { day: number; share: number; month_offset?: number };
@@ -18,13 +21,19 @@ export type SalaryProfile = {
   monthlyGross: number;
   paySchedule: PayItem[];
   afpRates: AfpRates;
+  /** Feriados (YYYY-MM-DD) para correr el pago al día hábil anterior. */
+  holidays?: string[];
 };
 
 export type SalaryPayment = {
-  date: string; // YYYY-MM-DD (hora de Lima)
+  date: string; // YYYY-MM-DD (hora de Lima), ya corrido al día hábil
+  /** Fecha nominal (el 5, el 20…) antes de correrla por fin de semana o feriado. */
+  nominalDate: string;
   covers: string; // YYYY-MM del mes que se paga
-  part: "adelanto" | "resto" | "parcial" | "unico";
+  part: "adelanto" | "resto" | "parcial" | "unico" | "quincena";
   amount: number;
+  /** Quincenas: días que paga (p. ej. del 21 nov al 5 dic). */
+  period?: { from: string; to: string };
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -54,16 +63,19 @@ export function salaryPaymentsOn(
   monthlyTax: (ym: string) => number,
   adjustment: (part: SalaryPayment["part"]) => number = () => 0,
 ): SalaryPayment[] {
-  const [y, m, d] = date.split("-").map(Number);
+  const [y, m] = date.split("-").map(Number);
   const items = profile.paySchedule.map((p) => ({ ...p, offset: p.month_offset ?? 0 }));
   // Orden cronológico de los pagos de un mismo mes: primero por mes de pago, luego por día.
   const ordered = [...items].sort((a, b) => a.offset - b.offset || a.day - b.day);
   const last = ordered.at(-1)!;
   const advanceShare = ordered.slice(0, -1).reduce((s, p) => s + p.share, 0);
+  const quincenas = items.length > 1 && items.every((p) => p.offset === 0);
   const payments: SalaryPayment[] = [];
 
   for (const item of items) {
-    if (item.day !== d || date < profile.startDate) continue;
+    // ¿Este pago, corrido al día hábil anterior, cae en `date`? (siempre queda dentro del mismo mes)
+    const nominalDate = `${y}-${pad(m)}-${pad(Math.min(item.day, daysIn(y, m)))}`;
+    if (businessDayOnOrBefore(nominalDate, profile.holidays) !== date || date < profile.startDate) continue;
     const cy = m - item.offset < 1 ? y - 1 : y;
     const cm = ((m - item.offset - 1 + 12) % 12) + 1;
     const covers = `${cy}-${pad(cm)}`;
@@ -72,23 +84,46 @@ export function salaryPaymentsOn(
 
     const earned = full ? profile.monthlyGross : (profile.monthlyGross * days) / 30;
     const deductions = round2(earned * afpTotalRate(profile.afpRates)) + monthlyTax(covers);
-    const isLast = item === items.find((i) => i.day === last.day && i.offset === last.offset);
+    const isLast = item.day === last.day && item.offset === last.offset;
+    const base = { date, nominalDate, covers };
 
     if (items.length === 1) {
-      payments.push({ date, covers, part: "unico", amount: round2(item.share * (earned - deductions) + adjustment("unico")) });
+      payments.push({ ...base, part: "unico", amount: round2(item.share * (earned - deductions) + adjustment("unico")) });
+    } else if (quincenas) {
+      const afp = round2(earned * afpTotalRate(profile.afpRates));
+      const quincena = (share: number) => round2(share * (earned - afp));
+      const period = salaryPeriod(nominalDate, profile.paySchedule);
+      if (!isLast) {
+        payments.push({ ...base, period, part: "quincena", amount: round2(quincena(item.share) + adjustment("quincena")) });
+      } else {
+        // El último completa el mes (así la suma no pierde céntimos por redondeo) y lleva el impuesto.
+        const paid = ordered.slice(0, -1).reduce((s, p) => s + quincena(p.share), 0);
+        payments.push({ ...base, period, part: "resto", amount: round2(earned - paid - deductions + adjustment("resto")) });
+      }
     } else if (!isLast) {
       if (!full) continue; // en el mes de ingreso no hay adelanto
-      payments.push({ date, covers, part: "adelanto", amount: round2(item.share * profile.monthlyGross + adjustment("adelanto")) });
+      payments.push({ ...base, part: "adelanto", amount: round2(item.share * profile.monthlyGross + adjustment("adelanto")) });
     } else if (!full) {
-      payments.push({ date, covers, part: "parcial", amount: round2(earned - deductions) });
+      payments.push({ ...base, part: "parcial", amount: round2(earned - deductions) });
     } else {
       payments.push({
-        date,
-        covers,
+        ...base,
         part: "resto",
         amount: round2(earned - advanceShare * profile.monthlyGross - deductions + adjustment("resto")),
       });
     }
   }
   return payments;
+}
+
+/** Período que paga cada quincena: del día siguiente al pago anterior hasta el día de pago (p. ej. "del 21 nov al 5 dic"). */
+export function salaryPeriod(nominalDate: string, schedule: PayItem[]): { from: string; to: string } {
+  const [y, m, d] = nominalDate.split("-").map(Number);
+  const days = [...new Set(schedule.map((p) => p.day))].sort((a, b) => a - b);
+  const i = days.indexOf(d);
+  if (i < 0 || days.length < 2) return { from: `${y}-${pad(m)}-01`, to: nominalDate };
+  const prevDay = i > 0 ? days[i - 1] : days.at(-1)!;
+  const [py, pm] = i > 0 ? [y, m] : m === 1 ? [y - 1, 12] : [y, m - 1];
+  const from = new Date(Date.UTC(py, pm - 1, prevDay + 1)).toISOString().slice(0, 10);
+  return { from, to: nominalDate };
 }

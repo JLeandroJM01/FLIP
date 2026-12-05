@@ -10,6 +10,22 @@ export function nextPaymentDate(today: string, paymentDay: number): string {
   return m === 12 ? `${y + 1}-01-${pad(paymentDay)}` : `${y}-${pad(m + 1)}-${pad(paymentDay)}`;
 }
 
+/**
+ * Vencimiento que toca pagar. Si el 5 cae fin de semana o feriado el banco lo corre unos días
+ * (5 dic 2026, sábado → lunes 7): manda el vencimiento del estado de cuenta si aún no pasó.
+ * `nominal` es el día de pago sin correr (base del ciclo y de las cuotas).
+ */
+export function currentCardDue(today: string, paymentDay: number, statementDues: string[] = []): { due: string; nominal: string } {
+  const nominal = nextPaymentDate(today, paymentDay);
+  const limit = new Date(`${nominal}T12:00:00Z`);
+  limit.setUTCDate(limit.getUTCDate() + 7);
+  const shifted = statementDues
+    .filter((d) => d >= today && d <= limit.toISOString().slice(0, 10) && Number(d.slice(8, 10)) - paymentDay <= 7 && Number(d.slice(8, 10)) >= paymentDay)
+    .sort()[0];
+  if (!shifted) return { due: nominal, nominal };
+  return { due: shifted, nominal: `${shifted.slice(0, 8)}${pad(paymentDay)}` };
+}
+
 /** Días entre dos fechas YYYY-MM-DD. */
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);

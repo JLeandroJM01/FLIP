@@ -368,7 +368,7 @@ function BalanceField({
         inputMode="decimal"
         defaultValue={shown}
         id={accountId}
-        hint="Lo que ves hoy en la app del banco. Si lo cambias, FLIP cuenta los movimientos desde ahora."
+        hint="Lo que ves hoy en la app del banco. Si no cuadra, FLIP registra la diferencia como una regularización (se ve en Movimientos)."
       />
     </>
   );

@@ -91,6 +91,7 @@ export async function loadProjectionContext(supabase: DB, catalogs: Catalogs, to
     });
   }
 
+  const holidays = Array.isArray(settings.holidays) ? (settings.holidays as string[]) : [];
   return {
     today,
     endYm: "2029-11",
@@ -101,6 +102,7 @@ export async function loadProjectionContext(supabase: DB, catalogs: Catalogs, to
       monthlyGross: Number(profile.monthly_gross),
       paySchedule: profile.pay_schedule as PayItem[],
       afpRates,
+      holidays,
     },
     income: {
       startDate: profile.start_date,
@@ -110,6 +112,7 @@ export async function loadProjectionContext(supabase: DB, catalogs: Catalogs, to
       gratBonusRate: Number(profile.grat_bonus_rate),
       profitSharingSalaries: Number(profile.profit_sharing_salaries),
       afpRates,
+      holidays,
     },
     taxTable: (settings.monthly_tax_estimate ?? {}) as Record<string, number>,
     calendar: settings.income_calendar as IncomeCalendar,

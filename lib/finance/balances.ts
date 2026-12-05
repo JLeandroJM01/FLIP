@@ -4,6 +4,8 @@
 // - transferencia y pago_tarjeta salen de account_id y entran a counterpart_account_id
 //   (pagar la tarjeta baja lo usado: su saldo negativo sube).
 // - Un retiro de cajero entra al Efectivo solo si se registra con counterpart = Efectivo.
+// - ajuste_entrada / ajuste_salida (regularización): suben o bajan el saldo para que cuadre con el
+//   banco. No son gasto ni ingreso (no cuentan en el resumen del mes).
 
 import { round2 } from "./money";
 
@@ -15,7 +17,16 @@ export type BalanceAccount = {
 };
 
 export type BalanceTx = {
-  type: "gasto" | "ingreso" | "transferencia" | "pago_tarjeta" | "pago_deuda" | "reembolso" | "retiro_efectivo";
+  type:
+    | "gasto"
+    | "ingreso"
+    | "transferencia"
+    | "pago_tarjeta"
+    | "pago_deuda"
+    | "reembolso"
+    | "retiro_efectivo"
+    | "ajuste_entrada"
+    | "ajuste_salida";
   status: "confirmado" | "por_revisar" | "anulado";
   occurredAt: string;
   amount: number;
@@ -25,8 +36,8 @@ export type BalanceTx = {
   counterpartAccountId: string | null;
 };
 
-const OUT = new Set(["gasto", "retiro_efectivo", "pago_deuda", "transferencia", "pago_tarjeta"]);
-const IN = new Set(["ingreso", "reembolso"]);
+const OUT = new Set(["gasto", "retiro_efectivo", "pago_deuda", "transferencia", "pago_tarjeta", "ajuste_salida"]);
+const IN = new Set(["ingreso", "reembolso", "ajuste_entrada"]);
 const MOVES_TO_COUNTERPART = new Set(["transferencia", "pago_tarjeta", "retiro_efectivo"]);
 
 /** Monto del movimiento en la moneda de la cuenta (null si no se puede convertir). */
@@ -59,4 +70,14 @@ export function accountBalances(accounts: BalanceAccount[], transactions: Balanc
     result.set(account.id, round2(balance));
   }
   return result;
+}
+
+/** Movimiento de regularización para que el saldo de FLIP (`current`) quede igual al real (`target`). */
+export function regularizationFor(
+  current: number,
+  target: number,
+): { type: "ajuste_entrada" | "ajuste_salida"; amount: number } | null {
+  const diff = round2(target - current);
+  if (Math.abs(diff) < 0.01) return null;
+  return { type: diff > 0 ? "ajuste_entrada" : "ajuste_salida", amount: Math.abs(diff) };
 }

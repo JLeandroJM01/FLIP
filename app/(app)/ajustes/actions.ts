@@ -5,6 +5,8 @@ import { z } from "zod";
 import type { ActionState } from "@/app/(app)/actions";
 import { CATEGORY_ICON_NAMES } from "@/components/category-icon-names";
 import { requireUser } from "@/lib/auth";
+import { getAccountBalances, getCatalogs } from "@/lib/data";
+import { regularizationFor } from "@/lib/finance";
 import { processPendingEmails } from "@/lib/ingest/process";
 import { currentYearMonth } from "@/lib/dates";
 import type { Json } from "@/lib/supabase/database.types";
@@ -98,7 +100,8 @@ const accountSchema = z.object({
   payment_day: day,
   closing_day: day,
   notes: optionalText,
-  // "Saldo hoy": si cambia, pasa a ser el nuevo saldo inicial desde este momento.
+  // "Saldo hoy": si cambia, FLIP crea un movimiento de regularización por la diferencia (queda en el
+  // historial). Si la cuenta todavía no tenía saldo, pasa a ser su saldo inicial desde este momento.
   balance_now: optionalNum(z.number({ error: "Monto inválido" })),
   balance_original: optionalNum(z.number()),
   is_credit: z.preprocess((v) => v === "1", z.boolean()),
@@ -110,19 +113,45 @@ export async function saveAccount(_prev: ActionState, fd: FormData): Promise<Act
   if (!parsed.success) return fail(parsed.error);
   const { id, balance_now, balance_original, is_credit, ...row } = parsed.data;
   const balanceChanged = balance_now !== null && balance_now !== balance_original;
+  // En la tarjeta se escribe lo usado (positivo) y se guarda como saldo negativo.
+  const target = balance_now === null ? null : is_credit ? -Math.abs(balance_now) : balance_now;
+
+  const catalogs = await getCatalogs(supabase);
+  const current = balanceChanged ? ((await getAccountBalances(supabase, catalogs)).get(id) ?? null) : null;
+  const startsBalance = balanceChanged && current === null;
+
   const { error } = await supabase
     .from("accounts")
-    .update({
-      ...row,
-      ...(balanceChanged && {
-        // En la tarjeta se escribe lo usado (positivo) y se guarda como saldo negativo.
-        opening_balance: is_credit ? -Math.abs(balance_now) : balance_now,
-        opening_balance_at: new Date().toISOString(),
-      }),
-    })
+    .update({ ...row, ...(startsBalance && { opening_balance: target, opening_balance_at: new Date().toISOString() }) })
     .eq("id", id);
   if (error) return { ok: false, message: error.code === "23505" ? "Ya existe una cuenta con ese nombre" : "No se pudo guardar" };
-  return done(balanceChanged ? "Cuenta y saldo guardados" : "Cuenta guardada");
+  if (!balanceChanged || startsBalance) return done(balanceChanged ? "Cuenta y saldo guardados" : "Cuenta guardada");
+
+  const reg = regularizationFor(current!, target!);
+  if (!reg) return done("Cuenta guardada (el saldo ya cuadraba)");
+  const account = catalogs.accounts.find((a) => a.id === id);
+  if (!account) return { ok: false, message: "No se encontró la cuenta" };
+  let fxRate: number | null = null;
+  if (account.currency === "USD") {
+    const { data: fx } = await supabase.from("fx_rates").select("usd_pen").order("date", { ascending: false }).limit(1).maybeSingle();
+    if (!fx) return { ok: false, message: "Falta el tipo de cambio para regularizar una cuenta en dólares" };
+    fxRate = Number(fx.usd_pen);
+  }
+  const symbol = account.currency === "USD" ? "US$" : "S/";
+  const { error: txError } = await supabase.from("transactions").insert({
+    occurred_at: new Date().toISOString(),
+    amount: reg.amount,
+    currency: account.currency,
+    fx_rate: fxRate,
+    amount_pen: fxRate ? Math.round(reg.amount * fxRate * 100) / 100 : reg.amount,
+    account_id: id,
+    type: reg.type,
+    note: `Regularización: saldo real ${symbol} ${Math.abs(target!).toFixed(2)}${is_credit ? " usado" : ""}`,
+    source: "manual",
+    status: "confirmado",
+  });
+  if (txError) return { ok: false, message: "No se pudo registrar la regularización" };
+  return done(`Saldo regularizado (${reg.type === "ajuste_entrada" ? "+" : "−"}${symbol} ${reg.amount.toFixed(2)})`);
 }
 
 // ───────── Categorías ─────────

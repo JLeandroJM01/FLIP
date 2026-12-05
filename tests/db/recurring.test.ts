@@ -18,39 +18,47 @@ async function cleanup() {
 }
 afterAll(cleanup);
 
-describe("sueldo automático (SPEC 9.5)", () => {
-  it("el 5 nov registra el adelanto (50% del bruto) en la cuenta sueldo, una sola vez", async () => {
+describe("sueldo automático de Luz del Sur (SPEC 9.5): quincenas el 5 y el 20", () => {
+  it("el 5 nov registra la quincena (50% de bruto − AFP) en la cuenta sueldo, una sola vez", async () => {
     await cleanup();
     expect(await registerSalaryPayments(db, "2026-11-05", 0)).toEqual({ registered: 1 });
     expect(await registerSalaryPayments(db, "2026-11-05", 0)).toEqual({ registered: 0 });
     const { data: tx } = await db
       .from("transactions")
-      .select("amount_pen, type, source, status, account:accounts!transactions_account_id_fkey(name), category:categories(name)")
+      .select("amount_pen, type, source, status, merchant, note, account:accounts!transactions_account_id_fkey(name), category:categories(name)")
       .eq("source", "recurrente")
       .single();
-    expect(tx).toMatchObject({ amount_pen: 2392.5, type: "ingreso", status: "confirmado" });
+    expect(tx).toMatchObject({ amount_pen: 2120.48, type: "ingreso", status: "confirmado", merchant: "Luz del Sur" });
+    expect(tx!.note).toMatch(/^Luz del Sur · sueldo del 21 oct al 5 nov/);
     expect((tx!.account as { name: string }).name).toBe("Cuenta corriente soles");
     expect((tx!.category as { name: string }).name).toBe("Sueldo");
   });
 
-  it("si el cron se salta días, los recupera (20 nov visto el 22): el resto con AFP 11.37%", async () => {
+  it("si el cron se salta días, los recupera (20 nov visto el 22): el resto completa los 4,240.95", async () => {
     expect(await registerSalaryPayments(db, "2026-11-22", 7)).toEqual({ registered: 1 });
     const { data } = await db.from("income_events").select("expected_date, expected_amount").eq("kind", "sueldo").order("expected_date");
     expect(data).toEqual([
-      { expected_date: "2026-11-05", expected_amount: 2392.5 },
-      { expected_date: "2026-11-20", expected_amount: 1848.45 },
+      { expected_date: "2026-11-05", expected_amount: 2120.48 },
+      { expected_date: "2026-11-20", expected_amount: 2120.47 },
     ]);
   });
 
-  it("con los montos reales de noviembre, diciembre usa la misma diferencia (+2.13 / −2.13)", async () => {
+  it("sábado 5 dic → se registra el viernes 4, con la diferencia del último pago real", async () => {
     const { data: events } = await db.from("income_events").select("expected_date, actual_transaction_id").eq("kind", "sueldo");
     for (const e of events ?? []) {
-      const real = e.expected_date === "2026-11-05" ? 2394.63 : 1846.32;
+      const real = e.expected_date === "2026-11-05" ? 2120.98 : 2120.47; // la quincena real vino con +0.50
       await db.from("transactions").update({ amount: real, amount_pen: real }).eq("id", e.actual_transaction_id!);
     }
-    expect(await registerSalaryPayments(db, "2026-12-05", 0)).toEqual({ registered: 1 });
-    const { data } = await db.from("income_events").select("expected_amount").eq("expected_date", "2026-12-05").single();
-    expect(data?.expected_amount).toBe(2394.63);
+    expect(await registerSalaryPayments(db, "2026-12-05", 0)).toEqual({ registered: 0 }); // el sábado no se paga
+    expect(await registerSalaryPayments(db, "2026-12-05", 1)).toEqual({ registered: 1 });
+    const { data } = await db
+      .from("income_events")
+      .select("expected_amount, tx:transactions(occurred_at, note)")
+      .eq("kind", "sueldo")
+      .eq("expected_date", "2026-12-04")
+      .single();
+    expect(data?.expected_amount).toBe(2120.98);
+    expect((data!.tx as unknown as { note: string }).note).toMatch(/^Luz del Sur · sueldo del 21 nov al 5 dic/);
   });
 });
 
@@ -62,11 +70,17 @@ describe("GET /api/cron/diario", () => {
 });
 
 describe("ingresos y cobros automáticos (SPEC 9 y 11)", () => {
-  it("gratificación de diciembre el 15 (S/ 1,986.44), una sola vez", async () => {
-    expect(await registerIncomeEvents(db, "2026-12-15", 0)).toEqual({ registered: 1 });
-    expect(await registerIncomeEvents(db, "2026-12-15", 0)).toEqual({ registered: 0 });
-    const { data } = await db.from("income_events").select("kind, expected_amount").eq("expected_date", "2026-12-15").single();
-    expect(data).toEqual({ kind: "gratificacion", expected_amount: 1986.44 });
+  it("gratificación de diciembre con el sueldo del 5 (sábado → viernes 4): S/ 1,986.44, una sola vez", async () => {
+    expect(await registerIncomeEvents(db, "2026-12-05", 1)).toEqual({ registered: 1 });
+    expect(await registerIncomeEvents(db, "2026-12-05", 1)).toEqual({ registered: 0 });
+    const { data } = await db
+      .from("income_events")
+      .select("kind, expected_amount, tx:transactions(note)")
+      .eq("kind", "gratificacion")
+      .eq("expected_date", "2026-12-04")
+      .single();
+    expect(data).toMatchObject({ kind: "gratificacion", expected_amount: 1986.44 });
+    expect((data!.tx as unknown as { note: string }).note).toMatch(/^Luz del Sur · gratificación de diciembre/);
   });
 
   it("CTS de mayo 2027 va a la cuenta CTS (no líquida)", async () => {

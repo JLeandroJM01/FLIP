@@ -2,7 +2,7 @@
 
 **FLIP:** Finanzas y Liderazgo Inteligente con un Propósito.
 **Usuario:** José Leandro (uso personal, un solo usuario)
-**Versión:** 1.14 — 21 de noviembre de 2026 (sueldo y AFP reales, pausa de la lectura de correos, plantilla nueva del yapeo de servicio). 1.13 — 2 de noviembre de 2026 (yapeo Yape→Yape, Plin rechazado, gráfico por categoría). 1.12 — 2 de noviembre de 2026 (backfill real: cuenta ****8175, crédito Yape de 9 cuotas, formatos 15–16, tipo de cambio de SUNAT). 1.11 — 2 de noviembre de 2026 (Fase 3: la empresa sale del proyecto; orden de deudas, fechas de pago, AFP, meta 30%). 1.10 — 2 de noviembre de 2026 (formatos 13–14 y correos ignorados vistos en la ingesta real; "Por revisar" incluye lo que llega sin categoría; tarea diaria). 1.9: sueldo recurrente, formato 7 y US$, hilos de Gmail. 1.8: correos reales, cuentas ****2046/****6060, formatos 10–12. 1.7: saldos de las cuentas. 1.6: nombre FLIP, cuentas reales, Yape en débito, reglas de efectivo y reembolsos
+**Versión:** 1.15 — 5 de diciembre de 2026 (quincenas de Luz del Sur y pago el día hábil anterior, gratificación con el sueldo del 5, movimientos de regularización, saldos reales del 5 dic). 1.14 — 21 de noviembre de 2026 (sueldo y AFP reales, pausa de la lectura de correos, plantilla nueva del yapeo de servicio). 1.13 — 2 de noviembre de 2026 (yapeo Yape→Yape, Plin rechazado, gráfico por categoría). 1.12 — 2 de noviembre de 2026 (backfill real: cuenta ****8175, crédito Yape de 9 cuotas, formatos 15–16, tipo de cambio de SUNAT). 1.11 — 2 de noviembre de 2026 (Fase 3: la empresa sale del proyecto; orden de deudas, fechas de pago, AFP, meta 30%). 1.10 — 2 de noviembre de 2026 (formatos 13–14 y correos ignorados vistos en la ingesta real; "Por revisar" incluye lo que llega sin categoría; tarea diaria). 1.9: sueldo recurrente, formato 7 y US$, hilos de Gmail. 1.8: correos reales, cuentas ****2046/****6060, formatos 10–12. 1.7: saldos de las cuentas. 1.6: nombre FLIP, cuentas reales, Yape en débito, reglas de efectivo y reembolsos
 **Para:** construirla con Claude Code. Este documento tiene todo el contexto; los puntos que aún faltan confirmar están en la sección 17.
 
 ---
@@ -101,7 +101,9 @@ Cuentas reales en la app del BCP: **Corriente soles**, **Ahorros soles**, **Dól
 
 **Saldos al 2 nov 2026** (lo que muestra la app del BCP): cuenta corriente soles (sueldo) **S/ 298.57** · cuenta de ahorros soles (Yape) **S/ 422.53** · cuenta en dólares **US$ 0** · CTS **S/ 0** · Visa Oro: **S/ 6,568.52 usados** (al 1 nov). Fondo AFP: ~S/ 1,200. Efectivo: sin saldo registrado.
 
-**Cómo se calcula el saldo:** saldo inicial + movimientos confirmados desde la fecha de ese saldo. Gastos, retiros y pagos de deuda restan; ingresos y reembolsos suman; transferencias y pagos de tarjeta salen de la cuenta de origen y entran a la de destino (pagar la tarjeta baja lo usado). En la tarjeta el saldo es negativo (lo usado de la línea). Si el saldo no cuadra con el banco, se corrige en Ajustes ("Saldo hoy") y desde ese momento se vuelve a contar.
+**Cómo se calcula el saldo:** saldo inicial + movimientos confirmados desde la fecha de ese saldo. Gastos, retiros y pagos de deuda restan; ingresos y reembolsos suman; transferencias y pagos de tarjeta salen de la cuenta de origen y entran a la de destino (pagar la tarjeta baja lo usado). En la tarjeta el saldo es negativo (lo usado de la línea).
+
+**Regularización:** si el saldo no cuadra con el banco, se escribe el saldo real en Ajustes ("Saldo hoy") y FLIP registra la diferencia como un movimiento de **regularización** (`ajuste_entrada` sube el saldo, `ajuste_salida` lo baja), con fecha de hoy. Queda en Movimientos (se puede anular) y **no es gasto ni ingreso**. Solo si la cuenta no tenía saldo, lo escrito pasa a ser su saldo inicial. *5 dic 2026: ahorros +S/ 79.65 y tarjeta −S/ 13.74 para cuadrar con la app del BCP (ahorros S/ 380.29, corriente S/ 300.45, tarjeta S/ 5,780.49 usados).*
 
 **Regla de efectivo (no contar dos veces):**
 - Un retiro de cajero se cuenta como gasto en la categoría "Efectivo" (efectivo sin detallar).
@@ -185,7 +187,7 @@ tags                id, name
 merchant_rules      id, pattern (regex o "empieza con"), category_id, tags[], tx_type, priority
 transactions        id, occurred_at, amount, currency, fx_rate, amount_pen,
                     account_id, counterpart_account_id (para transferencias),
-                    type(gasto|ingreso|transferencia|pago_tarjeta|pago_deuda|reembolso|retiro_efectivo),
+                    type(gasto|ingreso|transferencia|pago_tarjeta|pago_deuda|reembolso|retiro_efectivo|ajuste_entrada|ajuste_salida),
                     category_id, merchant, note, tags[],
                     source(gmail|manual|recurrente), external_op_id, raw_email_id,
                     status(confirmado|por_revisar|anulado), shared_expense_id, person_id (quién te yapeó o a quién pagaste),
@@ -248,7 +250,7 @@ Caso típico: José paga con tarjeta una comida en grupo y sus amigos le van yap
 
 **Puesto:** Analista de Inteligencia Artificial Junior. **Ingreso:** 26 de octubre de 2026.
 **AFP:** Prima, Fondo 2. **Confirmado con las boletas de nov 2026: el descuento del sueldo es 11.37%** (10% aporte + 1.37% prima de seguro); la comisión no sale del sueldo (comisión mixta, sobre el fondo). Solo el 10% va a tu fondo. *(Antes se asumía 12.97% con comisión sobre flujo.)*
-**Días de pago (real, nov 2026):** **el 5** paga lo trabajado del 21 al 5 (≈ 50% del bruto, sin descuentos: S/ 2,394.63) y **el 20** lo trabajado del 6 al 20 (el resto del mes con AFP e impuesto: S/ 1,846.32). Neto de un mes: **S/ 4,240.95**. Los 6 días de octubre 2026 no se pagaron. Los estimados siguientes aplican la diferencia del último pago real (+2.13 / −2.13) sobre la fórmula. `pay_schedule` editable en ajustes.
+**Días de pago (real, desde dic 2026):** dos quincenas. **El 5** paga del 21 al 5 y **el 20** del 6 al 20. La primera es el 50% de (bruto − AFP) = **S/ 2,120.48** (4 dic 2026); la segunda, el resto del mes con el impuesto (S/ 2,120.47 si no hay impuesto). Neto de un mes: **S/ 4,240.95**. *(En nov 2026 llegaron S/ 2,394.63 y S/ 1,846.32.)* **Si el 5 o el 20 cae sábado, domingo o feriado, Luz del Sur paga el día hábil ANTERIOR** (sábado 5 dic 2026 → viernes 4). Los feriados están en `settings.holidays` (feriados nacionales 2026–2029, editables). Los 6 días de octubre 2026 no se pagaron. Los estimados aplican la diferencia del último pago real de cada tipo (quincena / resto). `pay_schedule` editable en ajustes.
 
 | Concepto | Regla | Monto estimado |
 |---|---|---|
@@ -266,7 +268,7 @@ Caso típico: José paga con tarjeta una comida en grupo y sus amigos le van yap
 
 A las utilidades y al bono no les descuentan AFP, pero sí impuesto (a tu nivel, ~14% de cada sol adicional).
 
-**Fechas de pago (usuario):** gratificación el **15** (julio y diciembre), CTS el **20** (mayo y noviembre), utilidades el **20 de abril**. Editables en Ajustes. Las utilidades de Prima AFP (marzo) y la asignación vacacional no tienen día fijo: se registran a mano.
+**Fechas de pago (usuario):** gratificación el **5**, junto con el sueldo (julio y diciembre; dic 2026: S/ 1,986.44 el viernes 4), CTS el **20** (mayo y noviembre), utilidades el **20 de abril**. Con la misma regla del día hábil anterior. Editables en Ajustes. Las utilidades de Prima AFP (marzo) y la asignación vacacional no tienen día fijo: se registran a mano.
 
 **Parámetros que se pueden cambiar en ajustes:** UIT (2026 = S/ 5,500), tasas de AFP, tipo de comisión, días de pago, sueldos de utilidades (4.5) y bono máximo (2.0).
 
@@ -277,15 +279,16 @@ A las utilidades y al bono no les descuentan AFP, pero sí impuesto (a tu nivel,
 - Todo se ajusta solo cuando llega la primera boleta real (registrar el neto real y la app recalcula).
 
 ### 9.5 Registro automático del sueldo (ingreso recurrente)
-Impuesto del mes usado en el cálculo: `settings.monthly_tax_estimate` = 2026: 0 (y S/ 100 en diciembre) · 2027: S/ 339.77 · 2028: S/ 530 (valores de la sección 9; se ajustan con la boleta). Si el usuario corrige un pago, los siguientes del mismo tipo (adelanto/resto) usan el monto real.
+Impuesto del mes usado en el cálculo: `settings.monthly_tax_estimate` = 2026: 0 (y S/ 100 en diciembre) · 2027: S/ 339.77 · 2028: S/ 530 (valores de la sección 9; se ajustan con la boleta). Si el usuario corrige un pago, los siguientes del mismo tipo (quincena/resto) usan el monto real.
 
 El BCP no avisa el abono del sueldo, así que la app lo registra sola:
 - Cada día de pago de `pay_schedule`, un proceso diario (Vercel Cron) crea el ingreso en la **cuenta corriente (sueldo)**, categoría Sueldo, `source = recurrente`, ya confirmado, y lo enlaza en `income_events.actual_transaction_id`.
 - Monto: el estimado de esta sección hasta que llegue la primera boleta real (17.2). Si el monto real es otro, el usuario lo corrige con un toque y la app usa el neto real desde ahí.
-- Montos estimados (pendiente confirmar el reparto en 17.2):
-  - **5 nov 2026:** 6 días de octubre = 4,785 × 6/30 − AFP 12.97% = **S/ 832.88**.
-  - **Cada 20:** adelanto del mes = 50% del bruto = **S/ 2,392.50** (sin descuentos).
-  - **Cada 5:** resto del mes anterior con los descuentos = bruto − adelanto − AFP − impuesto del mes (nov 2026: 4,785 − 2,392.50 − 620.61 = **S/ 1,771.89**).
+- Fecha: el día de pago o, si cae fin de semana o feriado, el día hábil anterior. Nota: "Luz del Sur · sueldo del 21 nov al 5 dic".
+- Montos (quincenas, `pay_schedule` sin `month_offset`):
+  - **Cada 5:** 50% de (bruto − AFP 11.37%) = 50% × 4,240.95 = **S/ 2,120.48**.
+  - **Cada 20:** el resto del mes = bruto − quincena − AFP − impuesto del mes (sin impuesto: **S/ 2,120.47**).
+- Si `pay_schedule` tiene un pago del mes siguiente (`month_offset`), se usa el modelo anterior: adelanto (share × bruto, sin descuentos) y el resto con los descuentos.
 - Gratificaciones, CTS y utilidades se registran igual en su fecha (calendario de la Fase 3).
 
 ### 9.2 Calculadora de impuesto (para el código)
@@ -316,6 +319,10 @@ Ciertos gastos con comprobante electrónico a tu DNI (restaurantes, hoteles, alq
 
 **Situación al 1 nov 2026:** usado S/ 6,568.52. Pago estimado del 5 de diciembre: ~S/ 2,000 + US$ 400. El resto vendría en el estado de cuenta de enero.
 
+**Vencimiento corrido:** si el 5 cae fin de semana o feriado, el banco corre el vencimiento hacia adelante (5 dic 2026, sábado → **lunes 7**). La pantalla usa el vencimiento del estado de cuenta guardado mientras no haya pasado (hasta 7 días después del 5).
+
+**Situación al 5 dic 2026:** pagó el mínimo del estado de cuenta que vence el 7 dic; falta S/ 1,702.58 + US$ 355. Consumido S/ 5,780.49 de S/ 6,750 (S/ 3,297.42 + US$ 699.85; disponible S/ 969.51).
+
 ---
 
 ## 11. Deudas
@@ -326,9 +333,9 @@ Ciertos gastos con comprobante electrónico a tu DNI (restaurantes, hoteles, alq
 | Deuda | Moneda | Saldo | Condiciones | Costo |
 |---|---|---|---|---|
 | Tarjeta Visa Oro (consumos por pagar) | S/ + US$ | S/ 6,568.52 | Pagar el total los días 5 | 0% si pagas el total |
-| Crédito Yape | S/ | S/ 2,213.84 (8 cuotas × S/ 276.73). Préstamo de S/ 2,000 en **9 cuotas** (total S/ 2,490.55, según el correo del desembolso); 1 pagada (28 oct) | Cobro automático el día 28; termina el 28 jun 2027 | **TCEA 72.09%** (calculada con las 9 cuotas) |
+| Crédito Yape | S/ | S/ 2,213.84 (8 cuotas × S/ 276.73). Préstamo de S/ 2,000 en **9 cuotas** (total S/ 2,490.55, según el correo del desembolso); 1 pagada (28 oct). **Prepagado por completo el 4 dic 2026 (S/ 1,660.38, desde la cuenta de ahorros)** | Cobro automático el día 28 (ya no aplica) | **TCEA 72.09%** (calculada con las 9 cuotas) |
 | Daniela (novia) | **US$** | **US$ 489** (~S/ 1,687 a S/ 3.45) | Sin interés | 0% (pero el tipo de cambio puede variar) |
-| Walter (compañero) | S/ | S/ 2,000 | Sin interés | 0% |
+| Walter (compañero) | S/ | S/ 2,000 (**S/ 890** al 5 dic 2026: pagó S/ 1,000 y se descontaron S/ 110 que Walter le debía) | Sin interés | 0% |
 | **Total** | | **~S/ 12,470** | | |
 
 **Plan sugerido:**

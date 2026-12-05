@@ -52,11 +52,17 @@ export async function saveTransaction(_prev: ActionState, formData: FormData): P
   let error;
   let ruleMessage = "";
   if (v.id) {
-    const { data: existing } = await supabase.from("transactions").select("status, merchant").eq("id", v.id).single();
+    const { data: existing } = await supabase.from("transactions").select("status, merchant, type").eq("id", v.id).single();
+    // Una regularización sigue siéndolo al editarla (solo cambian monto, fecha o nota).
+    const keepType = existing?.type === "ajuste_entrada" || existing?.type === "ajuste_salida";
     // Guardar un movimiento "por revisar" es confirmarlo.
     ({ error } = await supabase
       .from("transactions")
-      .update({ ...row, ...(existing?.status === "por_revisar" && { status: "confirmado" as const }) })
+      .update({
+        ...row,
+        ...(keepType && { type: existing.type, category_id: null }),
+        ...(existing?.status === "por_revisar" && { status: "confirmado" as const }),
+      })
       .eq("id", v.id));
     // SPEC 7: "¿Aplicar siempre a este comercio?" → crea la regla y categoriza los anteriores sin categoría.
     if (!error && formData.get("apply_rule") === "1" && existing?.merchant && v.category_id) {

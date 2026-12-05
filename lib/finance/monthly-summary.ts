@@ -1,5 +1,5 @@
 // Resumen del mes para el Inicio (SPEC 1, 4, 8 y 13). Reglas para no contar dos veces:
-// - transferencia, pago_tarjeta y pago_deuda no son gasto ni ingreso.
+// - transferencia, pago_tarjeta, pago_deuda y las regularizaciones (ajuste_*) no son gasto ni ingreso.
 // - reembolso ("Me yapearon") resta del gastado del mes, salvo que pague un gasto compartido.
 // - Gasto compartido (SPEC 8): cuenta solo mi parte; lo de los demás queda "por cobrar".
 // - Efectivo: el retiro es gasto "Efectivo"; un gasto pagado en efectivo va a su
@@ -17,7 +17,9 @@ export type SummaryTx = {
     | "pago_tarjeta"
     | "pago_deuda"
     | "reembolso"
-    | "retiro_efectivo";
+    | "retiro_efectivo"
+    | "ajuste_entrada"
+    | "ajuste_salida";
   status: "confirmado" | "por_revisar" | "anulado";
   amountPen: number;
   categoryId: string | null;
@@ -92,7 +94,7 @@ export function monthlySummary({
         break;
       }
       default:
-        break; // transferencia, pago_tarjeta, pago_deuda: no cuentan
+        break; // transferencia, pago_tarjeta, pago_deuda y regularizaciones: no cuentan
     }
   }
 

@@ -11,7 +11,13 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Ingresos · FLIP" };
 
-const PART: Record<string, string> = { adelanto: "Adelanto", resto: "Resto del mes", parcial: "Días trabajados", unico: "Sueldo" };
+const PART: Record<string, string> = { adelanto: "Adelanto", resto: "Resto del mes", parcial: "Días trabajados", unico: "Sueldo", quincena: "Quincena" };
+const noon = (iso: string) => `${iso}T12:00:00-05:00`;
+/** "del 6 al 20 dic." o "del 21 nov. al 5 dic." */
+const periodLabel = ({ from, to }: { from: string; to: string }) =>
+  from.slice(0, 7) === to.slice(0, 7)
+    ? `del ${Number(from.slice(8, 10))} al ${formatShortDate(noon(to))}`
+    : `del ${formatShortDate(noon(from))} al ${formatShortDate(noon(to))}`;
 type Row = { date: string; label: string; amount: number; kind: string; dayUnknown?: boolean; illiquid?: boolean };
 
 export default async function IncomePage() {
@@ -39,7 +45,8 @@ export default async function IncomePage() {
       if (date < today) continue;
       for (const p of salaryPaymentsOn(date, ctx.salary, tax)) {
         const [cy, cm] = p.covers.split("-").map(Number);
-        rows.push({ date, kind: "sueldo", amount: p.amount, label: `${PART[p.part]} · ${formatMonth(cy, cm)}` });
+        const label = p.period ? `Sueldo ${periodLabel(p.period)}` : `${PART[p.part]} · ${formatMonth(cy, cm)}`;
+        rows.push({ date, kind: "sueldo", amount: p.amount, label });
       }
     }
     for (const e of incomeEventsInMonth(y, m, ctx.income, ctx.calendar, ctx.estimates)) {
@@ -89,7 +96,7 @@ export default async function IncomePage() {
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
             Gratificación el {ctx.calendar.gratificacion_day} · CTS el {ctx.calendar.cts_day} · utilidades el {ctx.calendar.utilidades_day}/
-            {String(ctx.calendar.utilidades_month).padStart(2, "0")}. Cámbialo en Ajustes.
+            {String(ctx.calendar.utilidades_month).padStart(2, "0")}. Si cae fin de semana o feriado, se paga el día hábil anterior. Cámbialo en Ajustes.
           </CardContent>
         </Card>
       </div>

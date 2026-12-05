@@ -400,7 +400,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "account_type": "corriente"|"ahorros"|"debito"|"credito"|"billetera"|"activo","afp_commission_type": "flujo"|"mixta","category_kind": "gasto"|"ingreso","currency_code": "PEN"|"USD","debt_kind": "tarjeta"|"cuotas"|"personal","income_event_kind": "sueldo"|"gratificacion"|"cts"|"utilidades"|"bono"|"asignacion_vacacional"|"otro","parse_status": "pendiente"|"ok"|"desconocido"|"error"|"ignorado","rule_match": "contiene"|"empieza_con"|"regex","tx_source": "gmail"|"manual"|"recurrente","tx_status": "confirmado"|"por_revisar"|"anulado","tx_type": "gasto"|"ingreso"|"transferencia"|"pago_tarjeta"|"pago_deuda"|"reembolso"|"retiro_efectivo"
+            "account_type": "corriente"|"ahorros"|"debito"|"credito"|"billetera"|"activo","afp_commission_type": "flujo"|"mixta","category_kind": "gasto"|"ingreso","currency_code": "PEN"|"USD","debt_kind": "tarjeta"|"cuotas"|"personal","income_event_kind": "sueldo"|"gratificacion"|"cts"|"utilidades"|"bono"|"asignacion_vacacional"|"otro","parse_status": "pendiente"|"ok"|"desconocido"|"error"|"ignorado","rule_match": "contiene"|"empieza_con"|"regex","tx_source": "gmail"|"manual"|"recurrente","tx_status": "confirmado"|"por_revisar"|"anulado","tx_type": "gasto"|"ingreso"|"transferencia"|"pago_tarjeta"|"pago_deuda"|"reembolso"|"retiro_efectivo"|"ajuste_entrada"|"ajuste_salida"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -520,7 +520,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "account_type": ["corriente", "ahorros", "debito", "credito", "billetera", "activo"],"afp_commission_type": ["flujo", "mixta"],"category_kind": ["gasto", "ingreso"],"currency_code": ["PEN", "USD"],"debt_kind": ["tarjeta", "cuotas", "personal"],"income_event_kind": ["sueldo", "gratificacion", "cts", "utilidades", "bono", "asignacion_vacacional", "otro"],"parse_status": ["pendiente", "ok", "desconocido", "error", "ignorado"],"rule_match": ["contiene", "empieza_con", "regex"],"tx_source": ["gmail", "manual", "recurrente"],"tx_status": ["confirmado", "por_revisar", "anulado"],"tx_type": ["gasto", "ingreso", "transferencia", "pago_tarjeta", "pago_deuda", "reembolso", "retiro_efectivo"]
+            "account_type": ["corriente", "ahorros", "debito", "credito", "billetera", "activo"],"afp_commission_type": ["flujo", "mixta"],"category_kind": ["gasto", "ingreso"],"currency_code": ["PEN", "USD"],"debt_kind": ["tarjeta", "cuotas", "personal"],"income_event_kind": ["sueldo", "gratificacion", "cts", "utilidades", "bono", "asignacion_vacacional", "otro"],"parse_status": ["pendiente", "ok", "desconocido", "error", "ignorado"],"rule_match": ["contiene", "empieza_con", "regex"],"tx_source": ["gmail", "manual", "recurrente"],"tx_status": ["confirmado", "por_revisar", "anulado"],"tx_type": ["gasto", "ingreso", "transferencia", "pago_tarjeta", "pago_deuda", "reembolso", "retiro_efectivo", "ajuste_entrada", "ajuste_salida"]
           }
         }
 } as const

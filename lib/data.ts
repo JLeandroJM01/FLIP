@@ -231,6 +231,7 @@ export async function getNextSalaryPayment(supabase: DB, today: string): Promise
     monthlyGross: Number(profile.monthly_gross),
     paySchedule: profile.pay_schedule as PayItem[],
     afpRates: { ...DEFAULT_AFP_RATES, ...((settings.afp_rates ?? {}) as Partial<AfpRates>) },
+    holidays: Array.isArray(settings.holidays) ? (settings.holidays as string[]) : [],
   };
   const tax = (ym: string) => monthlyTaxFor(ym, taxByPeriod);
   const { loadSalaryAdjustment } = await import("@/lib/ingest/recurring");

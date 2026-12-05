@@ -24,7 +24,27 @@ const PART_LABELS: Record<SalaryPayment["part"], string> = {
   resto: "resto de",
   parcial: "días trabajados de",
   unico: "sueldo de",
+  quincena: "quincena de",
 };
+
+/** Nota del pago de sueldo, p. ej. "Luz del Sur · sueldo del 21 nov al 5 dic". */
+export function salaryNote(employer: string, pay: SalaryPayment) {
+  if (pay.period) {
+    const { from, to } = pay.period;
+    return `${employer} · sueldo del ${formatDayMonth(from)} al ${formatDayMonth(to)}`;
+  }
+  const [y, m] = pay.covers.split("-").map(Number);
+  return `${employer} · ${PART_LABELS[pay.part]} ${formatMonth(y, m)}`;
+}
+
+const SHORT_MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
+const formatDayMonth = (iso: string) => `${Number(iso.slice(8, 10))} ${SHORT_MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+
+/** Feriados de settings.holidays (lista YYYY-MM-DD, editable). */
+export async function loadHolidays(db: DB): Promise<string[]> {
+  const { data } = await db.from("settings").select("value").eq("key", "holidays").maybeSingle();
+  return Array.isArray(data?.value) ? (data.value as string[]) : [];
+}
 
 /** Registra los pagos de sueldo de los últimos `lookbackDays` días que falten (si el cron se saltó un día). */
 export async function registerSalaryPayments(db: DB, today: string, lookbackDays = 7) {
@@ -39,7 +59,7 @@ export async function registerSalaryPayments(db: DB, today: string, lookbackDays
   const accountId = (get("default_accounts") ?? {}).ingreso as string | undefined;
   if (!accountId) return { registered: 0 };
 
-  const salary = {
+  const salary: SalaryProfile = {
     startDate: profile.start_date,
     endDate: profile.end_date,
     monthlyGross: Number(profile.monthly_gross),
@@ -47,6 +67,7 @@ export async function registerSalaryPayments(db: DB, today: string, lookbackDays
     afpRates: { ...DEFAULT_AFP_RATES, ...(get("afp_rates") as Partial<AfpRates> | undefined) },
   };
   const tax = (ym: string) => monthlyTaxFor(ym, taxByPeriod);
+  salary.holidays = await loadHolidays(db);
 
   const adjustment = await loadSalaryAdjustment(db, salary, tax, today);
 
@@ -58,7 +79,6 @@ export async function registerSalaryPayments(db: DB, today: string, lookbackDays
     for (const pay of salaryPaymentsOn(date, salary, tax, adjustment)) {
       const { data: exists } = await db.from("income_events").select("id").eq("kind", "sueldo").eq("expected_date", date).maybeSingle();
       if (exists) continue;
-      const [y, m] = pay.covers.split("-").map(Number);
       const { data: tx, error } = await db
         .from("transactions")
         .insert({
@@ -70,7 +90,7 @@ export async function registerSalaryPayments(db: DB, today: string, lookbackDays
           type: "ingreso",
           category_id: category?.id ?? null,
           merchant: profile.employer,
-          note: `Sueldo: ${PART_LABELS[pay.part]} ${formatMonth(y, m)} (estimado; corrígelo con el monto real)`,
+          note: `${salaryNote(profile.employer, pay)} (estimado; corrígelo con el monto real)`,
           source: "recurrente",
           status: "confirmado",
         })
@@ -129,6 +149,7 @@ export async function registerIncomeEvents(db: DB, today: string, lookbackDays =
     gratBonusRate: Number(profile.grat_bonus_rate),
     profitSharingSalaries: Number(profile.profit_sharing_salaries),
     afpRates: { ...DEFAULT_AFP_RATES, ...(get<Partial<AfpRates>>("afp_rates") ?? {}) },
+    holidays: await loadHolidays(db),
   };
 
   let registered = 0;
@@ -154,7 +175,7 @@ export async function registerIncomeEvents(db: DB, today: string, lookbackDays =
           type: "ingreso",
           category_id: category(CATEGORY[e.kind]),
           merchant: profile.employer,
-          note: `${e.label} (estimado; corrígelo con el monto real)`,
+          note: `${profile.employer} · ${e.label.charAt(0).toLowerCase()}${e.label.slice(1)} (estimado; corrígelo con el monto real)`,
           source: "recurrente",
           status: "confirmado",
         })

@@ -8,6 +8,8 @@ export const TYPE_LABELS: Record<TxType, string> = {
   pago_tarjeta: "Pago de tarjeta",
   pago_deuda: "Pago de deuda",
   retiro_efectivo: "Retiro de efectivo",
+  ajuste_entrada: "Regularización (+)",
+  ajuste_salida: "Regularización (−)",
 };
 
 /** Texto principal de un movimiento: nota, comercio, persona o categoría. */

@@ -1,6 +1,7 @@
 // Calendario de ingresos que no son sueldo (SPEC 9): gratificaciones, CTS, utilidades,
 // utilidades de Prima AFP y asignación vacacional. Fechas de settings.income_calendar (usuario).
 import { afpTotalRate, type AfpRates } from "./afp";
+import { businessDayOnOrBefore } from "./business-days";
 import { gratification, gratificationCompleteMonths } from "./gratification";
 import { round2 } from "./money";
 import { daysInYear, daysWorkedInYear, profitSharingByDays } from "./profit-sharing";
@@ -19,6 +20,8 @@ export type IncomeProfileLite = {
   gratBonusRate: number;
   profitSharingSalaries: number;
   afpRates: AfpRates;
+  /** Feriados (YYYY-MM-DD): si el día cae sábado, domingo o feriado, se paga el día hábil anterior. */
+  holidays?: string[];
 };
 
 export type IncomeEvent = {
@@ -45,11 +48,12 @@ export function incomeEventsInMonth(
 ): IncomeEvent[] {
   const events: IncomeEvent[] = [];
   const ym = `${year}-${pad(month)}`;
+  const payDay = (day: number) => businessDayOnOrBefore(`${ym}-${pad(day)}`, profile.holidays);
   const employed = (date: string) => date >= profile.startDate && (!profile.endDate || date <= profile.endDate);
 
   // Gratificación (julio y diciembre): sin AFP; el impuesto va en el estimado mensual.
   if (month === 7 || month === 12) {
-    const date = `${ym}-${pad(calendar.gratificacion_day)}`;
+    const date = payDay(calendar.gratificacion_day);
     const months = gratificationCompleteMonths(month, year, profile.startDate, profile.endDate);
     if (months > 0 && employed(date)) {
       events.push({
@@ -63,7 +67,7 @@ export function incomeEventsInMonth(
 
   // CTS (mayo y noviembre): a la cuenta CTS, no líquida. Montos del SPEC 9.
   if (month === 5 || month === 11) {
-    const date = `${ym}-${pad(calendar.cts_day)}`;
+    const date = payDay(calendar.cts_day);
     const keys = Object.keys(estimates.cts).filter((k) => k !== "default").sort();
     const amount = estimates.cts[ym] ?? (keys.length && ym > keys[0] ? estimates.cts.default : undefined);
     if (amount && employed(date)) events.push({ kind: "cts", date, amount, label: `CTS de ${MONTHS[month - 1]}`, illiquid: true });
@@ -71,7 +75,7 @@ export function incomeEventsInMonth(
 
   // Utilidades de Luz del Sur (abril): N sueldos × días trabajados del año anterior.
   if (month === calendar.utilidades_month) {
-    const date = `${ym}-${pad(calendar.utilidades_day)}`;
+    const date = payDay(calendar.utilidades_day);
     const days = daysWorkedInYear(year - 1, profile.startDate, profile.endDate);
     if (days > 0) {
       events.push({

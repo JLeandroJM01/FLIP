@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSettings, TRANSACTION_SELECT } from "@/lib/data";
 import { limaDateKey } from "@/lib/dates";
-import { cardPaymentEstimate, daysBetween, installmentDueDates, nextPaymentDate, round2, type CardInstallmentPlan } from "@/lib/finance";
+import { cardPaymentEstimate, currentCardDue, daysBetween, installmentDueDates, round2, type CardInstallmentPlan } from "@/lib/finance";
 import type { CardStatementSetting } from "@/lib/projection-data";
 import type { Database } from "@/lib/supabase/database.types";
 import type { Catalogs, TransactionRow } from "@/lib/types";
@@ -14,13 +14,14 @@ export async function getCardOverview(supabase: DB, catalogs: Catalogs, balances
   const card = catalogs.accounts.find((a) => a.type === "credito");
   if (!card) return null;
   const paymentDay = card.payment_day ?? 5;
-  const due = nextPaymentDate(today, paymentDay);
-  const prev = new Date(`${due}T12:00:00Z`);
+  const settings = await getSettings(supabase);
+  const statements = (settings.card_statements ?? []) as CardStatementSetting[];
+  const { due, nominal } = currentCardDue(today, paymentDay, statements.map((s) => s.due));
+  const prev = new Date(`${nominal}T12:00:00Z`);
   prev.setUTCMonth(prev.getUTCMonth() - 1);
   const cycleStart = prev.toISOString().slice(0, 10);
 
-  const [settings, { data: txs }, { data: plansRaw }, { data: fxRow }] = await Promise.all([
-    getSettings(supabase),
+  const [{ data: txs }, { data: plansRaw }, { data: fxRow }] = await Promise.all([
     supabase
       .from("transactions")
       .select(TRANSACTION_SELECT)
@@ -32,7 +33,6 @@ export async function getCardOverview(supabase: DB, catalogs: Catalogs, balances
     supabase.from("debts").select("*").eq("account_id", card.id).not("external_op_id", "is", null),
     supabase.from("fx_rates").select("usd_pen, date").order("date", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  const statements = (settings.card_statements ?? []) as CardStatementSetting[];
   const statement = statements.find((s) => s.due === due) ?? null;
   const fx = fxRow ? Number(fxRow.usd_pen) : (((settings.projection ?? {}) as { fx?: number }).fx ?? 3.45);
 

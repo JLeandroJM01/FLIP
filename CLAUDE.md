@@ -63,6 +63,7 @@ Entornos: `.env.local` apunta al Supabase en la nube; `.env.development.local` (
 - Yape no es una cuenta: cobra de la **cuenta de ahorros soles** (tarjeta de débito ****4039), no de la tarjeta de crédito. La tarjeta ****4039 tampoco es una cuenta: es el medio de pago de la cuenta de ahorros.
 - Efectivo: el retiro de cajero es gasto "Efectivo" (sin detallar). Un gasto manual en efectivo va a su categoría y **se descuenta del Efectivo sin detallar** (el total no cambia); solo el excedente sobre lo retirado cuenta como gasto nuevo.
 - Saldos: `accounts.opening_balance` + movimientos confirmados desde `opening_balance_at` (lib/finance/balances.ts). Transferencias y pagos de tarjeta: salen de `account_id`, entran a `counterpart_account_id`. Tarjeta de crédito = saldo negativo (lo usado).
+- **Regularización** (`ajuste_entrada` / `ajuste_salida`): si un saldo no cuadra con el banco, se registra la diferencia como movimiento (Ajustes → "Saldo hoy" lo hace solo); no se pisa `opening_balance`. No es gasto ni ingreso.
 - "Me yapearon" = `reembolso` con `person_id`, entra a la cuenta de ahorros soles y **resta del gastado del mes**. No es ingreso.
 - Si un movimiento no se entiende → `status = por_revisar`. Nunca se pierde ni se adivina.
 - La plata de la empresa no es personal hasta que se retira a una cuenta propia.
@@ -75,7 +76,8 @@ Entornos: `.env.local` apunta al Supabase en la nube; `.env.development.local` (
 ## Finanzas (lib/finance)
 - Funciones puras, sin acceso a la base de datos, con tests que usan los valores de la sección 19 del SPEC.
 - Montos en TS como `number`, redondeados con `round2` (céntimos) en cada resultado de dinero.
-- AFP real: 11.37% (10% aporte + 1.37% seguro; la comisión es mixta y no sale del sueldo). Sueldo: el 5 adelanto (~50% del bruto), el 20 el resto con descuentos; neto S/ 4,240.95. Los estimados aplican la diferencia del último pago real (`loadSalaryAdjustment`).
+- AFP real: 11.37% (10% aporte + 1.37% seguro; la comisión es mixta y no sale del sueldo). Sueldo en quincenas: el 5 = 50% de (bruto − AFP) = S/ 2,120.48 (del 21 al 5) y el 20 el resto con el impuesto (del 6 al 20); neto S/ 4,240.95. Los estimados aplican la diferencia del último pago real de cada tipo (`loadSalaryAdjustment`).
+- **Día hábil anterior:** si el 5 o el 20 (sueldo, gratificación, CTS, utilidades) cae sábado, domingo o feriado, Luz del Sur paga antes (`businessDayOnOrBefore`, feriados en `settings.holidays`). La gratificación llega con el sueldo del 5. La tarjeta es al revés: el banco corre el vencimiento hacia adelante (`currentCardDue` usa el del estado de cuenta).
 - Gratificación: sueldo × días base (35) / 30 × (1 + bonificación extraordinaria 6.75% por EPS) × meses completos / 6. La tasa de bonificación es un parámetro, no una constante. A gratificaciones, utilidades y bono no se les descuenta AFP, sí impuesto.
 - Impuesto de quinta: renta neta = bruto anual − 7 UIT; tramos 8% (hasta 5 UIT), 14% (5–20), 17% (20–35), 20% (35–45), 30% (> 45). UIT 2026 = S/ 5,500.
 - Parámetros (UIT, tasas AFP, días de pago, sueldos de utilidades, bono máximo, umbral de gasto compartido) viven en `settings`/`income_profile`, no en el código.
